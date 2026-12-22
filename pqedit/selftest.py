@@ -91,7 +91,10 @@ def run() -> int:
     except Exception:
         lines.append("ERRORE\n" + traceback.format_exc())
         code = 1
-    with open(log_path, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines) + "\n")
+    try:
+        with open(log_path, "w", encoding="utf-8") as f:
+            f.write("\n".join(lines) + "\n")
+    except OSError:         # es. creato da un altro utente in /tmp
+        pass
     print("\n".join(lines))
     return code

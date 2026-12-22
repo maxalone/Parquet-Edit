@@ -30,12 +30,12 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QGridLayout, QRa
                                QTextBrowser, QToolBar, QToolButton, QToolTip, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from . import core, csvimport, i18n, jsonl
+from . import core, csvimport, desktop, i18n, jsonl
 from .core import Filter, FILTER_OPS
 from .extras import QualityDialog, ReadingPanel
 from .fmt import _local, fmt_bytes, fmt_int, fmt_num
 from .i18n import tr
-from .recovery import Recovery
+from .recovery import Recovery, default_folder
 
 CSV_EXT = (".csv", ".tsv", ".txt", ".tab")
 AUTOSAVE_MS = 30_000
@@ -99,6 +99,11 @@ def icon_pixmap(size: int) -> QPixmap:
     p.drawRect(QRectF(x0 + w / 2 + 1, y0 + h / 3 + 1, w / 2 - 2, h / 3 - 2))
     p.end()
     return pm
+
+
+def error_css() -> str:
+    dark = QGuiApplication.palette().window().color().lightness() < 128
+    return "color: #ff8a80" if dark else "color: #c62828"
 
 
 def app_icon() -> QIcon:
@@ -490,7 +495,7 @@ class CellDialog(QDialog):
         lay.addWidget(hint)
         self.err = QLabel()
         self.err.setWordWrap(True)
-        self.err.setStyleSheet("color: #c62828")
+        self.err.setStyleSheet(error_css())
         lay.addWidget(self.err)
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         bb.button(QDialogButtonBox.StandardButton.Ok).setToolTip(tr("Ctrl+Invio"))
@@ -598,7 +603,7 @@ class AddColumnDialog(QDialog):
         form.addRow("", self.nullable)
         form.addRow(tr("Valore iniziale:"), self.default)
         self.err = QLabel()
-        self.err.setStyleSheet("color: #c62828")
+        self.err.setStyleSheet(error_css())
         self.err.setWordWrap(True)
         form.addRow(self.err)
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
@@ -1298,13 +1303,16 @@ class MainWindow(QMainWindow):
         self.a_backup.setChecked(self.settings.value("backup", True, type=bool))
         self.lang_group, self.date_group = QActionGroup(self), QActionGroup(self)
         current = self.settings.value("language", "auto")
-        for code, label in [("auto", tr("Automatica (come Windows)")), *i18n.LANGUAGES.items()]:
+        for code, label in [("auto", tr("Automatica (come il sistema)")), *i18n.LANGUAGES.items()]:
             self._choice(self.lang_group, label, code, code == current, self.choose_language)
         for code, label in (("dmy", tr("Giorno/mese/anno")), ("mdy", tr("Mese/giorno/anno")),
                             ("", tr("Rifiuta le date ambigue"))):
             self._choice(self.date_group, label, code, code == core.FORMATS.date_order, self.choose_date_order)
         self.a_shortcuts = self._act(tr("&Scorciatoie da tastiera"), self.show_shortcuts, "F1")
         self.a_about = self._act(tr("&Informazioni su ") + APP_NAME, self.about)
+        self.a_desktop = self._act(tr("Mostra nel &menu delle applicazioni"), self.toggle_desktop, checkable=True)
+        self.a_desktop.setVisible(desktop.available())
+        self.a_desktop.setChecked(desktop.installed())
 
         self.codec_group = QActionGroup(self)
         self.codec_actions = {}
@@ -1377,6 +1385,7 @@ class MainWindow(QMainWindow):
         m.addMenu("Lingua / Language").addActions(self.lang_group.actions())
         m = mb.addMenu(tr("&Aiuto"))
         m.addAction(self.a_shortcuts)
+        m.addAction(self.a_desktop)
         m.addAction(self.a_about)
 
         tb = QToolBar(tr("Principale"))
@@ -1429,7 +1438,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(f"{name}{dirty} — {APP_NAME}" if name else APP_NAME)
 
     def status(self, msg: str, error: bool = False, ms: int = 6000):
-        self.statusBar().setStyleSheet("color: #c62828" if error else "")
+        self.statusBar().setStyleSheet(error_css() if error else "")
         self.statusBar().showMessage(msg, ms)
 
     def on_model_error(self, msg: str):
@@ -2678,6 +2687,21 @@ class MainWindow(QMainWindow):
                    "grigio corsivo. ● sull'intestazione: colonna modificata.</p>"))
         QMessageBox.information(self, tr("Scorciatoie da tastiera"), txt)
 
+    def toggle_desktop(self, on: bool):
+        """Solo AppImage: voce di menu e doppio clic sui .parquet."""
+        try:
+            desktop.install() if on else desktop.uninstall()
+        except OSError as e:
+            self.a_desktop.setChecked(desktop.installed())
+            QMessageBox.warning(self, APP_NAME, str(e))
+            return
+        if on:
+            QMessageBox.information(self, APP_NAME, tr(
+                "Parquet Edit è nel menu delle applicazioni e apre i file .parquet con un doppio clic.\n\n"
+                "Se sposti o rinomini il file AppImage, togli e rimetti questa voce."))
+        else:
+            self.status(tr("Voce rimossa dal menu delle applicazioni."))
+
     def about(self):
         QMessageBox.about(self, APP_NAME,
                           tr("<h3>{0} {1}</h3><p>Editor di file Apache Parquet, con importazione CSV.</p><p>Autore: "
@@ -2713,8 +2737,11 @@ class MainWindow(QMainWindow):
 
 def _excepthook(exc_type, exc, tb):
     text = "".join(traceback.format_exception(exc_type, exc, tb))
+    # su Linux /tmp e' condivisa tra gli utenti e il log puo' contenere dati
+    folder = tempfile.gettempdir() if os.name == "nt" else os.path.dirname(default_folder())
     try:
-        with open(os.path.join(tempfile.gettempdir(), "parquet-editor-errori.log"), "a", encoding="utf-8") as f:
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, "parquet-editor-errori.log"), "a", encoding="utf-8") as f:
             f.write(text + "\n")
     except OSError:
         pass
@@ -2729,7 +2756,7 @@ def _excepthook(exc_type, exc, tb):
 
 
 def setup_language(settings: QSettings, system_languages=None):
-    """Lingua e formati prima di creare la finestra: scelta dell'utente o, in automatico, lingua di Windows."""
+    """Lingua e formati prima di creare la finestra: scelta dell'utente o, in automatico, lingua del sistema."""
     langs = system_languages if system_languages is not None else QLocale.system().uiLanguages()
     i18n.set_language(i18n.pick_language(settings.value("language", "auto"), langs))
     italian = i18n.language() == "it"
@@ -2742,9 +2769,22 @@ def main(argv=None):
     if "--selftest" in argv:
         from .selftest import run
         return run()
+    if desktop.available() and ("--install" in argv or "--uninstall" in argv):
+        desktop.restore_env()
+        desktop.install() if "--install" in argv else desktop.uninstall()
+        return 0
+    portal = False
+    if sys.platform.startswith("linux"):
+        QGuiApplication.setDesktopFileName(desktop.APP_ID)
+        if getattr(sys, "frozen", False):
+            desktop.restore_env()
+            if not os.environ.get("QT_QPA_PLATFORMTHEME"):      # finestre Apri e Salva del desktop in uso
+                os.environ["QT_QPA_PLATFORMTHEME"], portal = "xdgdesktopportal", True
     QApplication.setApplicationName(APP_NAME)
     QApplication.setOrganizationName("ParquetEditor")
     app = QApplication(argv)
+    if portal:
+        del os.environ["QT_QPA_PLATFORMTHEME"]
     app.setWindowIcon(app_icon())
     setup_language(QSettings(*MainWindow.SETTINGS))
     if i18n.language() == "it":

@@ -8,12 +8,32 @@ Desktop editor for Apache Parquet files. It works like a spreadsheet but preserv
 
 Website: [parquetedit.tangram.page](https://parquetedit.tangram.page/en/) · Author: **Massimo Camplone** - [tangram.page](https://tangram.page) · License: [Apache 2.0](LICENSE)
 
+## Linux
+
+Download `ParquetEdit-VERSION-x86_64.AppImage` from the [releases](https://github.com/maxalone/Parquet-Edit/releases/latest), then:
+
+```bash
+chmod +x ParquetEdit-*.AppImage && ./ParquetEdit-*.AppImage
+```
+
+- Needs an x86_64 processor and glibc 2.34 or later: Ubuntu 22.04, Linux Mint 21, Debian 12, Fedora 36 and newer. Works on X11 and Wayland.
+- *Help → Show in the applications menu* (or `--install`) adds the menu entry and opens `.parquet` files with a double click. The same item, or `--uninstall`, removes it.
+- If the system cannot mount the AppImage (no FUSE), start it with `--appimage-extract-and-run`.
+- Saving through a symbolic link updates the file it points to. Permissions and group are kept, and a read-only file is not replaced.
+- Recovery copies and the error log are in `~/.local/share/ParquetEditor`.
+
+To build it, use Ubuntu 22.04 or Mint 21 with Python 3.12: `bash build-linux.sh`. The system libraries it needs are listed in `.github/workflows/build-linux.yml`.
+
 ## Run from source
 
-Python 3.10 or later, on Windows, Linux or macOS:
+Python 3.10 or later, on Windows or Linux (macOS is untested):
 
 ```powershell
 py -3 -m venv .venv; .\.venv\Scripts\pip install -r requirements.txt; .\.venv\Scripts\python run.py
+```
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/python run.py
 ```
 
 ## Build on Windows
@@ -51,7 +71,7 @@ The script installs the dependencies, runs the tests, creates `dist\ParquetEdito
 
 ## Dates and numbers
 
-The interface is Italian when Italian is the first Windows language, English otherwise. You can change it in *View → Lingua / Language*.
+The interface is Italian when Italian is the first system language, English otherwise. You can change it in *View → Lingua / Language*.
 
 In English, an ambiguous date such as `03/04/2026` is rejected instead of guessed. Type `2026-04-03`, or set the order in *View → Date order*. CSV import has its own setting, detected when the file contains a day after the 12th.
 

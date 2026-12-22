@@ -60,7 +60,7 @@ class Recovery:
         """Fotografa i dati subito (tabella immutabile) e li scrive in un thread."""
         if self.busy() or not store.columns:
             return
-        os.makedirs(self.folder, exist_ok=True)
+        os.makedirs(self.folder, mode=0o700, exist_ok=True)       # contiene dati in chiaro
         if self.ident is None:
             self.ident = uuid.uuid4().hex
             self.lock = self._make_lock(self._file(".lock"))

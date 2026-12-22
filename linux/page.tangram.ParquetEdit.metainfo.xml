@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>page.tangram.ParquetEdit</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <name>Parquet Edit</name>
+  <summary>Edit Apache Parquet files like a spreadsheet</summary>
+  <summary xml:lang="it">Modifica file Apache Parquet come un foglio di calcolo</summary>
+  <description>
+    <p>Open, edit and save Apache Parquet files while keeping their types, schema and metadata. Import CSV and JSONL, read long texts and conversations in full, and find duplicate rows.</p>
+    <p xml:lang="it">Apri, modifica e salva file Apache Parquet conservando tipi, schema e metadati. Importa CSV e JSONL, leggi per intero testi lunghi e conversazioni, trova le righe duplicate.</p>
+  </description>
+  <launchable type="desktop-id">page.tangram.ParquetEdit.desktop</launchable>
+  <developer id="page.tangram"><name>Massimo Camplone</name></developer>
+  <url type="homepage">https://parquetedit.tangram.page</url>
+  <url type="bugtracker">https://github.com/maxalone/Parquet-Edit/issues</url>
+  <url type="vcs-browser">https://github.com/maxalone/Parquet-Edit</url>
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/maxalone/Parquet-Edit/main/assets/screenshot-en.png</image>
+    </screenshot>
+  </screenshots>
+  <provides><mediatype>application/vnd.apache.parquet</mediatype></provides>
+  <content_rating type="oars-1.1"/>
+  <releases><release version="@VERSION@" date="@DATE@"/></releases>
+</component>

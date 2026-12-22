@@ -1277,11 +1277,16 @@ class DataStore:
         int96 = bool(info and info.int96)
         rg = info.row_group_rows if info and info.num_row_groups > 1 and info.row_group_rows else 1_048_576
         path = os.path.abspath(path)
-        tmp = os.path.join(os.path.dirname(path), f".{os.path.basename(path)}.{os.getpid()}.tmp")
+        target = safety.real_target(path)
+        if safety.not_writable(target):
+            raise EditorError(tr("Il file è in sola lettura: cambiane i permessi o usa «Salva con nome»."))
+        tmp = os.path.join(os.path.dirname(target), f".{os.path.basename(target)}.{os.getpid()}.tmp")
         schema = self.output_schema()
         n = len(self.rows)
         steps = max(1, -(-n // rg))
         try:
+            if os.path.exists(target):
+                safety.private_tmp(tmp)
             with pq.ParquetWriter(tmp, schema, compression=codec, version=version,
                                   use_deprecated_int96_timestamps=int96, write_statistics=True) as w:
                 for i, start in enumerate(range(0, n, rg)):
@@ -1298,8 +1303,10 @@ class DataStore:
                 raise changed
             if backup and os.path.exists(path):
                 self._backup(path, external)
+            if os.path.exists(target):
+                safety.copy_owner(target, tmp)
             try:
-                os.replace(tmp, path)
+                os.replace(tmp, target)
             except PermissionError:
                 raise EditorError(tr("Impossibile sostituire il file: probabilmente è aperto in un altro programma (Excel, "
                                      "Power BI, un altro editor...). Chiudilo e riprova.\n"

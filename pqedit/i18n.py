@@ -360,7 +360,15 @@ EN = {
     "Ripeti: {0} (Ctrl+Y)": "Redo: {0} (Ctrl+Y)",
     "Ripeti (Ctrl+Y)": "Redo (Ctrl+Y)",
     "&Ordine delle date": "&Date order",
-    "Automatica (come Windows)": "Automatic (same as Windows)",
+    "Automatica (come il sistema)": "Automatic (same as the system)",
+    "Il file è in sola lettura: cambiane i permessi o usa «Salva con nome».":
+        "The file is read-only: change its permissions or use “Save as”.",
+    "Mostra nel &menu delle applicazioni": "Show in the applications &menu",
+    "Parquet Edit è nel menu delle applicazioni e apre i file .parquet con un doppio clic.\n\n"
+    "Se sposti o rinomini il file AppImage, togli e rimetti questa voce.":
+        "Parquet Edit is in the applications menu and opens .parquet files with a double click.\n\n"
+        "If you move or rename the AppImage file, turn this option off and on again.",
+    "Voce rimossa dal menu delle applicazioni.": "Removed from the applications menu.",
     "La nuova lingua sarà attiva al prossimo avvio.": "The new language will be active the next time you start the app.",
     "Ordine delle date: {0}": "Date order: {0}",
     # ---- stato

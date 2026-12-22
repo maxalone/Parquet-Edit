@@ -8,7 +8,23 @@ Editor desktop per file Apache Parquet: si apre e si usa come un foglio di calco
 
 Sito: [parquetedit.tangram.page](https://parquetedit.tangram.page) · Autore: **Massimo Camplone** - [tangram.page](https://tangram.page) · Licenza: [Apache 2.0](LICENSE)
 
-Python 3.10+, PySide6 (Qt 6), PyArrow 24+. Gira su Windows, ma anche su Linux e macOS.
+Python 3.10+, PySide6 (Qt 6), PyArrow 24+. Pacchetti per Windows e Linux; dai sorgenti dovrebbe funzionare anche su macOS, dove non è stato provato.
+
+## Linux
+
+Scarica `ParquetEdit-VERSIONE-x86_64.AppImage` dalle [release](https://github.com/maxalone/Parquet-Edit/releases/latest), rendilo eseguibile e avvialo:
+
+```bash
+chmod +x ParquetEdit-*.AppImage && ./ParquetEdit-*.AppImage
+```
+
+- Richiede un processore x86_64 e glibc 2.34 o successiva: Ubuntu 22.04, Linux Mint 21, Debian 12, Fedora 36 e versioni più recenti. Funziona con X11 e Wayland.
+- *Aiuto → Mostra nel menu delle applicazioni* (oppure `--install`) aggiunge la voce di menu e apre i `.parquet` con un doppio clic. La stessa voce, o `--uninstall`, la toglie.
+- Se il sistema non può montare l'AppImage (FUSE assente), avvialo con `--appimage-extract-and-run`.
+- Salvando attraverso un link simbolico viene aggiornato il file a cui punta. Permessi e gruppo del file si mantengono; un file in sola lettura non viene sostituito.
+- Copie di recupero e log degli errori sono in `~/.local/share/ParquetEditor`.
+
+Per creare il pacchetto serve Ubuntu 22.04 o Mint 21, con Python 3.12: `bash build-linux.sh` scrive l'AppImage in `dist/`. Le librerie di sistema necessarie sono elencate in `.github/workflows/build-linux.yml`, che fa la stessa build su GitHub Actions. Lo script si ferma se manca una libreria o se il pacchetto richiede una glibc troppo recente.
 
 ## Creare l'eseguibile Windows
 
@@ -90,7 +106,7 @@ Prestazioni: 1 milione di righe con virgola decimale e date italiane si importan
 
 ## Lingua, date e numeri
 
-L'interfaccia è in italiano se la prima lingua di Windows è l'italiano, in inglese in tutti gli altri casi. Si può scegliere da *Vista → Lingua / Language*; il cambio vale dal riavvio.
+L'interfaccia è in italiano se la prima lingua del sistema è l'italiano, in inglese in tutti gli altri casi. Si può scegliere da *Vista → Lingua / Language*; il cambio vale dal riavvio.
 
 La lingua cambia anche il modo di leggere i valori digitati, incollati o convertiti:
 
@@ -201,11 +217,12 @@ File di 3 milioni di righe e 4 colonne, macchina virtuale a 2 core:
 - `pqedit/safety.py`, `pqedit/recovery.py`: modifiche esterne, tabelle, copie di recupero.
 - `pqedit/jsonl.py`, `pqedit/quality.py`: JSONL e controllo del dataset.
 - `pqedit/extras.py`: pannello di lettura e finestra di controllo.
+- `pqedit/desktop.py`, `linux/`: integrazione con il desktop Linux e creazione dell'AppImage.
 - `pqedit/i18n.py`: scelta della lingua e testi inglesi.
 - `pqedit/csvimport.py`: importazione CSV (rilevamento del formato, inferenza dei tipi, conversione verificata).
 - `pqedit/ui.py`: interfaccia PySide6.
 - `pqedit/selftest.py`: autodiagnosi dell'eseguibile (`ParquetEditor.exe --selftest`, esito in `%TEMP%\parquet-editor-selftest.log`).
-- `tests/`: 123 test (core, CSV, JSONL, protezione dei dati, lingue, MSIX e interfaccia in modalità offscreen). Si eseguono con `$env:QT_QPA_PLATFORM='offscreen'; .\.venv\Scripts\python -m pytest -q tests`.
+- `tests/`: 133 test (core, CSV, JSONL, protezione dei dati, lingue, MSIX e interfaccia in modalità offscreen). Si eseguono con `$env:QT_QPA_PLATFORM='offscreen'; .\.venv\Scripts\python -m pytest -q tests`.
 
 Gli errori imprevisti vengono mostrati con i dettagli e registrati in `%TEMP%\parquet-editor-errori.log`.
 

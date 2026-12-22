@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Parquet Edit
+GenericName=Parquet file editor
+GenericName[it]=Editor di file Parquet
+Comment=Open, edit and save Apache Parquet files like a spreadsheet
+Comment[it]=Apri, modifica e salva file Apache Parquet come un foglio di calcolo
+Exec=ParquetEditor %f
+Icon=page.tangram.ParquetEdit
+Terminal=false
+Categories=Office;Spreadsheet;
+Keywords=parquet;csv;jsonl;dataset;arrow;
+MimeType=application/vnd.apache.parquet;application/jsonl;text/csv;
+StartupWMClass=page.tangram.ParquetEdit

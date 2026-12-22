@@ -15,7 +15,7 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 
-from . import core
+from . import core, safety
 from .core import EditorError, _ARROW_ERRORS, _short, is_nested, is_string, is_vector_type
 from .fmt import fmt_int
 from .i18n import tr
@@ -262,6 +262,7 @@ def export(store: core.DataStore, path: str, progress=None) -> JsonlReport:
     rep = JsonlReport()
     ids = np.asarray(store.view)
     names = [json.dumps(c.name, ensure_ascii=False) + ": " for c in store.columns]
+    path = safety.real_target(path)
     tmp = f"{path}.{os.getpid()}.tmp"
     try:
         with open(tmp, "w", encoding="utf-8", newline="\n") as f:
@@ -272,6 +273,8 @@ def export(store: core.DataStore, path: str, progress=None) -> JsonlReport:
                 rep.rows += len(chunk)
                 if progress:
                     progress(rep.rows, len(ids))
+        if os.path.exists(path):
+            safety.copy_owner(path, tmp)
         os.replace(tmp, path)
     except BaseException:
         try:
