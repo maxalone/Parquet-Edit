@@ -30,6 +30,8 @@ import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
+from .i18n import tr
+
 SENTINEL = 2 ** 62            # row id fittizio: produce NULL
 BULK_THRESHOLD = 20_000       # oltre questa soglia una modifica sostituisce la colonna
 CODECS = ["snappy", "zstd", "gzip", "brotli", "lz4", "none"]
@@ -79,59 +81,59 @@ def storage(t: pa.DataType) -> pa.DataType:
 def type_label(t: pa.DataType) -> str:
     t = storage(t)
     if is_string(t):
-        return "testo"
+        return tr("testo")
     if pa.types.is_boolean(t):
-        return "booleano"
+        return tr("booleano")
     if pa.types.is_integer(t):
-        return "intero"
+        return tr("intero")
     if pa.types.is_floating(t):
-        return "numero (virgola mobile)"
+        return tr("numero (virgola mobile)")
     if pa.types.is_decimal(t):
-        return "numero decimale esatto"
+        return tr("numero decimale esatto")
     if pa.types.is_date(t):
-        return "data"
+        return tr("data")
     if pa.types.is_timestamp(t):
-        return "data e ora" + (f" ({t.tz})" if t.tz else "")
+        return tr("data e ora") + (f" ({t.tz})" if t.tz else "")
     if pa.types.is_time(t):
-        return "ora"
+        return tr("ora")
     if pa.types.is_duration(t):
-        return f"durata ({t.unit})"
+        return tr("durata ({0})", t.unit)
     if is_binary(t):
-        return "binario"
+        return tr("binario")
     if pa.types.is_struct(t):
-        return "struttura (JSON)"
+        return tr("struttura (JSON)")
     if pa.types.is_map(t):
-        return "mappa (JSON)"
+        return tr("mappa (JSON)")
     if is_list_like(t):
-        return "lista (JSON)"
+        return tr("lista (JSON)")
     if pa.types.is_null(t):
-        return "solo NULL"
+        return tr("solo NULL")
     return str(t)
 
 
 def type_example(t: pa.DataType) -> str:
     t = storage(t)
     if pa.types.is_boolean(t):
-        return "true / false (anche si / no, 1 / 0)"
+        return tr("true / false (anche si / no, 1 / 0)")
     if pa.types.is_integer(t):
         return "42"
     if pa.types.is_floating(t):
-        return "3.14 (anche 3,14)"
+        return tr("3.14 (anche 3,14)")
     if pa.types.is_decimal(t):
-        return f"123.45 (max {t.precision} cifre, {t.scale} decimali)"
+        return tr("123.45 (max {0} cifre, {1} decimali)", t.precision, t.scale)
     if pa.types.is_date(t):
-        return "2024-12-31 oppure 31/12/2024"
+        return tr("2024-12-31 oppure 31/12/2024")
     if pa.types.is_timestamp(t):
-        base = "2024-12-31 23:59:59 oppure 31/12/2024 23:59"
-        return base + (f" (senza offset si assume {t.tz}; con offset: +01:00)" if t.tz else "")
+        base = tr("2024-12-31 23:59:59 oppure 31/12/2024 23:59")
+        return base + (tr(" (senza offset si assume {0}; con offset: +01:00)", t.tz) if t.tz else "")
     if pa.types.is_time(t):
         return "23:59:59"
     if pa.types.is_duration(t):
-        return f"numero intero di {t.unit}"
+        return tr("numero intero di {0}", t.unit)
     if is_binary(t):
-        return "0x48656c6c6f oppure testo semplice"
+        return tr("0x48656c6c6f oppure testo semplice")
     if is_nested(t):
-        return "JSON, es. " + _json_skeleton(t)
+        return tr("JSON, es. ") + _json_skeleton(t)
     return str(t)
 
 
@@ -141,7 +143,7 @@ def _json_skeleton(t: pa.DataType) -> str:
         inner = ", ".join(f'"{t.field(i).name}": ...' for i in range(min(t.num_fields, 3)))
         return "{" + inner + (", ..." if t.num_fields > 3 else "") + "}"
     if pa.types.is_map(t):
-        return '{"chiave": valore}' if is_string(t.key_type) else "[[chiave, valore], ...]"
+        return tr("{\"chiave\": valore}") if is_string(t.key_type) else tr("[[chiave, valore], ...]")
     if is_list_like(t):
         return "[ ... ]"
     return "..."
@@ -292,10 +294,34 @@ _FALSE = {"false", "0", "no", "n", "falso", "f", "off"}
 _DMY = re.compile(r"(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})")
 _DMY_TS = re.compile(r"(\d{1,2})[/.](\d{1,2})[/.](\d{4})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2})([.,]\d+)?)?)?(.*)")
 _TIME = re.compile(r"(\d{1,2}):(\d{2})(?::(\d{2})(?:[.,](\d{1,9}))?)?")
+_THOUSANDS = re.compile(r"[-+]?\d{1,3}(,\d{3})+(\.\d*)?")
+
+
+@dataclass(frozen=True)
+class Formats:
+    """Come leggere i testi che cambiano significato da un Paese all'altro.
+
+    date_order: "dmy", "mdy" oppure "" = rifiuta le date con le barre se sono ambigue (03/04/2026).
+    Le date con i punti (31.12.2026) sono sempre giorno.mese.anno.
+    """
+    date_order: str = "dmy"
+    decimal_comma: bool = True
+
+
+FORMATS = Formats()        # impostato all'avvio secondo lingua e preferenze
+
+
+def set_formats(date_order: str, decimal_comma: bool):
+    global FORMATS
+    FORMATS = Formats(date_order, decimal_comma)
+
+
 _UNIT = {"s": 1_000_000_000, "ms": 1_000_000, "us": 1_000, "ns": 1}
 
 
-def _comma(s: str) -> str:
+def _comma(s: str, fmt: Formats) -> str:
+    if not fmt.decimal_comma:       # in inglese 1,234 vale 1234 e 3,14 e' un errore, non 3.14
+        return s.replace(",", "") if _THOUSANDS.fullmatch(s) else s
     if "," in s and "." not in s and s.count(",") == 1:
         return s.replace(",", ".")
     return s
@@ -303,7 +329,7 @@ def _comma(s: str) -> str:
 
 def _null(t: pa.DataType, nullable: bool) -> pa.Array:
     if not nullable:
-        raise ParseError("La colonna è obbligatoria (NOT NULL): serve un valore.")
+        raise ParseError(tr("La colonna è obbligatoria (NOT NULL): serve un valore."))
     return pa.nulls(1, t)
 
 
@@ -311,20 +337,53 @@ def _short(s: str, n: int = 40) -> str:
     return s if len(s) <= n else s[: n - 1] + "…"
 
 
-def _parse_date(s: str) -> dt.date:
+def _day_month(a: str, b: str, sep: str, text: str, fmt: Formats) -> tuple:
+    """(giorno, mese) dei primi due numeri di una data con l'anno in fondo."""
+    x, y = int(a), int(b)
+    if sep == "." or fmt.date_order == "dmy":
+        return x, y
+    if fmt.date_order == "mdy":
+        return y, x
+    if x > 12 or x == y:
+        return x, y
+    if y > 12:
+        return y, x
+    raise ParseError(tr("«{0}» è una data ambigua: può essere giorno/mese o mese/giorno. Scrivila come 2024-12-31, "
+                        "oppure scegli l'ordine in Vista > Ordine delle date.\nEsempio: 2024-12-31", _short(text)))
+
+
+def normalize_dates(s, order: str, seps: str):
+    """Versione vettoriale di _day_month: porta le date a AAAA-MM-GG; quelle ambigue restano invariate."""
+    sub = pc.replace_substring_regex
+    s = sub(s, rf"^(\d)([{seps}]\d{{1,2}}[{seps}]\d{{4}})", r"0\1\2")
+    s = sub(s, rf"^(\d\d[{seps}])(\d[{seps}]\d{{4}})", r"\10\2")
+    if "." in seps:
+        s = sub(s, r"^(\d\d)\.(\d\d)\.(\d{4})", r"\3-\2-\1")
+    sl = "[" + seps.replace(".", "") + "]"
+    if order == "dmy":
+        return sub(s, rf"^(\d\d){sl}(\d\d){sl}(\d{{4}})", r"\3-\2-\1")
+    if order == "mdy":
+        return sub(s, rf"^(\d\d){sl}(\d\d){sl}(\d{{4}})", r"\3-\1-\2")
+    s = sub(s, rf"^(1[3-9]|[23]\d){sl}(\d\d){sl}(\d{{4}})", r"\3-\2-\1")
+    return sub(s, rf"^(\d\d){sl}(1[3-9]|[23]\d){sl}(\d{{4}})", r"\3-\1-\2")
+
+
+def _parse_date(s: str, fmt: Formats) -> dt.date:
     try:
         return dt.date.fromisoformat(s)
     except ValueError:
         m = _DMY.fullmatch(s)
         if not m:
             raise
-        return dt.date(int(m.group(3)), int(m.group(2)), int(m.group(1)))
+        d, mo = _day_month(m.group(1), m.group(2), s[len(m.group(1))], s, fmt)
+        return dt.date(int(m.group(3)), mo, d)
 
 
-def _parse_timestamp(s: str, t: pa.DataType) -> pa.Array:
+def _parse_timestamp(s: str, t: pa.DataType, fmt: Formats) -> pa.Array:
     m = _DMY_TS.fullmatch(s)
     if m:
-        d, mo, y, hh, mi, ss, frac, rest = m.groups()
+        a, b, y, hh, mi, ss, frac, rest = m.groups()
+        d, mo = _day_month(a, b, s[len(a)], s, fmt)
         s = f"{int(y):04d}-{int(mo):02d}-{int(d):02d} {int(hh or 0):02d}:{int(mi or 0):02d}:{int(ss or 0):02d}"
         if frac:
             s += "." + frac[1:]
@@ -342,14 +401,14 @@ def _parse_timestamp(s: str, t: pa.DataType) -> pa.Array:
 def _parse_time(s: str, t: pa.DataType) -> pa.Array:
     m = _TIME.fullmatch(s)
     if not m:
-        raise ValueError("formato ora")
+        raise ValueError(tr("formato ora"))
     h, mi, sec, frac = int(m.group(1)), int(m.group(2)), int(m.group(3) or 0), m.group(4) or ""
     if h > 23 or mi > 59 or sec > 59:
-        raise ValueError("ora fuori intervallo")
+        raise ValueError(tr("ora fuori intervallo"))
     ns = ((h * 60 + mi) * 60 + sec) * 1_000_000_000 + int(frac.ljust(9, "0"))
     factor = _UNIT[t.unit]
     if ns % factor:
-        raise ValueError(f"troppe cifre decimali per la precisione '{t.unit}'")
+        raise ValueError(tr("troppe cifre decimali per la precisione '{0}'", t.unit))
     base = pa.int64() if pa.types.is_time64(t) else pa.int32()
     return pc.cast(pa.array([ns // factor], base), t)
 
@@ -375,44 +434,46 @@ def _from_jsonable(o, t: pa.DataType):
         return _from_jsonable(o, t.value_type)
     if pa.types.is_struct(t):
         if not isinstance(o, dict):
-            raise ValueError("serve un oggetto JSON {...}")
+            raise ValueError(tr("serve un oggetto JSON {...}"))
         names = [t.field(i).name for i in range(t.num_fields)]
         extra = set(o) - set(names)
         if extra:
-            raise ValueError(f"campi non previsti: {', '.join(sorted(extra))}")
+            raise ValueError(tr("campi non previsti: {0}", ', '.join(sorted(extra))))
         return {t.field(i).name: _from_jsonable(o.get(t.field(i).name), t.field(i).type)
                 for i in range(t.num_fields)}
     if pa.types.is_map(t):
         items = list(o.items()) if isinstance(o, dict) else o
         if not isinstance(items, list):
-            raise ValueError("serve un oggetto JSON o una lista di coppie")
+            raise ValueError(tr("serve un oggetto JSON o una lista di coppie"))
         out = []
         for it in items:
             if not isinstance(it, (list, tuple)) or len(it) != 2:
-                raise ValueError("ogni elemento della mappa deve essere [chiave, valore]")
+                raise ValueError(tr("ogni elemento della mappa deve essere [chiave, valore]"))
             out.append((_from_jsonable(it[0], t.key_type), _from_jsonable(it[1], t.item_type)))
         return out
     if is_list_like(t):
         if not isinstance(o, list):
-            raise ValueError("serve una lista JSON [...]")
+            raise ValueError(tr("serve una lista JSON [...]"))
         return [_from_jsonable(x, t.value_type) for x in o]
     return _leaf_from_json(o, t)
 
 
 
 
-def parse_value(text: Optional[str], t: pa.DataType, nullable: bool = True) -> pa.Array:
+def parse_value(text: Optional[str], t: pa.DataType, nullable: bool = True,
+                fmt: Optional[Formats] = None) -> pa.Array:
     """Converte il testo digitato in un pa.Array di lunghezza 1 del tipo t.
 
     Stringa vuota o "NULL" = NULL per tutti i tipi tranne il testo.
     """
+    fmt = fmt or FORMATS
     if text is None:
         return _null(t, nullable)
     if isinstance(t, pa.ExtensionType):
-        inner = parse_value(text, t.storage_type, nullable)
+        inner = parse_value(text, t.storage_type, nullable, fmt)
         return pa.ExtensionArray.from_storage(t, inner)
     if pa.types.is_dictionary(t):
-        inner = parse_value(text, t.value_type, nullable)
+        inner = parse_value(text, t.value_type, nullable, fmt)
         return pc.dictionary_encode(inner).cast(t)
     if is_string(t):
         return pa.array([text], t)
@@ -426,23 +487,22 @@ def parse_value(text: Optional[str], t: pa.DataType, nullable: bool = True) -> p
                 return pa.array([True], t)
             if low in _FALSE:
                 return pa.array([False], t)
-            raise ValueError("booleano")
+            raise ValueError(tr("booleano"))
         if pa.types.is_integer(t):
-            v = int(s)
+            v = int(s if fmt.decimal_comma else _comma(s, fmt))
             info = np.iinfo(t.to_pandas_dtype())
             if not info.min <= v <= info.max:
-                raise ParseError(f"«{_short(s)}» è fuori intervallo per {t}: "
-                                 f"ammessi da {info.min} a {info.max}.")
+                raise ParseError(tr("«{0}» è fuori intervallo per {1}: ammessi da {2} a {3}.", _short(s), t, info.min, info.max))
             return pa.array([v], t)
         if pa.types.is_floating(t):
-            return pc.cast(pa.array([float(_comma(s))], pa.float64()), t, safe=False)
+            return pc.cast(pa.array([float(_comma(s, fmt))], pa.float64()), t, safe=False)
         if pa.types.is_decimal(t):
-            decimal.Decimal(_comma(s))   # validazione sintattica
-            return pc.cast(pa.array([_comma(s)]), t)
+            decimal.Decimal(_comma(s, fmt))   # validazione sintattica
+            return pc.cast(pa.array([_comma(s, fmt)]), t)
         if pa.types.is_date(t):
-            return pa.array([_parse_date(s)], t)
+            return pa.array([_parse_date(s, fmt)], t)
         if pa.types.is_timestamp(t):
-            return _parse_timestamp(s, t)
+            return _parse_timestamp(s, t, fmt)
         if pa.types.is_time(t):
             return _parse_time(s, t)
         if pa.types.is_duration(t):
@@ -454,24 +514,22 @@ def parse_value(text: Optional[str], t: pa.DataType, nullable: bool = True) -> p
             obj = json.loads(s)
             return pa.array([_from_jsonable(obj, t)], t)
         if pa.types.is_null(t):
-            raise ValueError("solo NULL")
+            raise ValueError(tr("solo NULL"))
         return pc.cast(pa.array([s]), t)
     except ParseError:
         raise
     except json.JSONDecodeError as e:
-        raise ParseError(f"JSON non valido ({e.msg}, carattere {e.pos + 1}). "
-                         f"Formato atteso: {type_example(t)}") from None
+        raise ParseError(tr("JSON non valido ({0}, carattere {1}). Formato atteso: {2}", e.msg, e.pos + 1, type_example(t))) from None
     except (ValueError, TypeError, OverflowError, decimal.InvalidOperation, *_ARROW_ERRORS) as e:
         detail = ""
         msg = str(e)
         if "precision" in msg or "data loss" in msg or "Rescaling" in msg:
-            detail = " Troppe cifre per la precisione della colonna."
+            detail = tr(" Troppe cifre per la precisione della colonna.")
         elif "timezone" in msg.lower():
-            detail = " Fuso orario non risolvibile: indica l'offset, es. +01:00."
+            detail = tr(" Fuso orario non risolvibile: indica l'offset, es. +01:00.")
         elif is_nested(t) and not isinstance(e, _ARROW_ERRORS):
             detail = f" {msg}."
-        raise ParseError(f"«{_short(s)}» non è un valore valido per {type_label(t)} ({t}).{detail}"
-                         f"\nEsempio: {type_example(t)}") from None
+        raise ParseError(tr("«{0}» non è un valore valido per {1} ({2}).{3}\nEsempio: {4}", _short(s), type_label(t), t, detail, type_example(t))) from None
 
 
 def parse_column(texts: list, t: pa.DataType, nullable: bool = True):
@@ -685,7 +743,7 @@ class DataStore:
 
     @classmethod
     def new(cls) -> "DataStore":
-        st = cls([Column(key=0, name="colonna_1", type=pa.string())], 0)
+        st = cls([Column(key=0, name=tr("colonna_1"), type=pa.string())], 0)
         RowsInsert(st, st.allocate_row_ids(1), None).apply()
         st.original_signature = ()
         st.mark_saved()
@@ -715,10 +773,10 @@ class DataStore:
     def check_name(self, name: str, exclude_key: Optional[int] = None):
         name = name.strip()
         if not name:
-            raise EditorError("Il nome della colonna non può essere vuoto.")
+            raise EditorError(tr("Il nome della colonna non può essere vuoto."))
         for c in self.columns:
             if c.name == name and c.key != exclude_key:
-                raise EditorError(f"Esiste già una colonna «{name}».")
+                raise EditorError(tr("Esiste già una colonna «{0}».", name))
         return name
 
     # ---- valori
@@ -857,7 +915,7 @@ class DataStore:
         vals = self.values(col, ids)
         new = self._cast_values(vals, new_type, alive)
         if not col.nullable and new.null_count > (n - int(alive.sum())):
-            raise EditorError("La colonna è obbligatoria (NOT NULL) ma la conversione produce valori NULL.")
+            raise EditorError(tr("La colonna è obbligatoria (NOT NULL) ma la conversione produce valori NULL."))
         return Column(key=self.new_key(), name=col.name, type=new_type, nullable=col.nullable,
                       metadata=col.metadata, data=pa.chunked_array([new]), origin=col.origin)
 
@@ -904,12 +962,12 @@ class DataStore:
             if errors:
                 pos = self.data_positions(np.array(errors))
                 sample = format_array(vals.take(pa.array(errors)))
-                lines = [f"  riga {p + 1}: «{_short(str(v))}»" for p, v in zip(pos, sample)]
-                raise EditorError(f"Conversione a {t} impossibile: alcuni valori non sono convertibili "
-                                  f"(o perderebbero dati).\n" + "\n".join(lines) +
+                lines = [tr("  riga {0}: «{1}»", p + 1, _short(str(v))) for p, v in zip(pos, sample)]
+                raise EditorError(tr("Conversione a {0} impossibile: alcuni valori non sono convertibili (o perderebbero "
+                                     "dati).\n", t) + "\n".join(lines) +
                                   ("\n  ..." if len(errors) >= 10 else "")) from None
             if not out:
-                raise EditorError(f"Conversione a {t} non supportata: {first}") from None
+                raise EditorError(tr("Conversione a {0} non supportata: {1}", t, first)) from None
             return pa.concat_arrays(out)
 
     # ---- vista: ordinamento e filtri
@@ -931,7 +989,7 @@ class DataStore:
             m = self._contains(col, ids, f.text, f.case_sensitive, vals)
             return ~m if f.op == "not_contains" else m
         if is_nested(col.type):
-            raise EditorError("Per le colonne annidate sono disponibili solo «contiene» e «è NULL».")
+            raise EditorError(tr("Per le colonne annidate sono disponibili solo «contiene» e «è NULL»."))
         if is_string(col.type):
             rhs = pa.scalar(f.text, col.type)
             if not f.case_sensitive:
@@ -940,9 +998,9 @@ class DataStore:
             try:
                 rhs = parse_value(f.text, col.type)[0]
             except ParseError as e:
-                raise EditorError(f"Valore del filtro non valido: {e}") from None
+                raise EditorError(tr("Valore del filtro non valido: {0}", e)) from None
             if not rhs.is_valid:
-                raise EditorError("Per cercare i NULL usa l'operatore «è NULL».")
+                raise EditorError(tr("Per cercare i NULL usa l'operatore «è NULL»."))
         fn = {"=": pc.equal, "!=": pc.not_equal, ">": pc.greater, ">=": pc.greater_equal,
               "<": pc.less, "<=": pc.less_equal}[f.op]
         return fn(vals, rhs).fill_null(False).to_numpy(zero_copy_only=False)
@@ -955,7 +1013,7 @@ class DataStore:
 
     def sort_order(self, col: Column, ids: np.ndarray, descending: bool) -> np.ndarray:
         if is_nested(col.type):
-            raise EditorError(f"La colonna «{col.name}» ({col.type}) non è ordinabile.")
+            raise EditorError(tr("La colonna «{0}» ({1}) non è ordinabile.", col.name, col.type))
         vals = self.values(col, ids)
         order = "descending" if descending else "ascending"
         if is_string(col.type):
@@ -1080,19 +1138,19 @@ class DataStore:
 
     def to_table(self) -> pa.Table:
         if not self.columns:
-            raise EditorError("Il file deve avere almeno una colonna.")
+            raise EditorError(tr("Il file deve avere almeno una colonna."))
         return self._batch(self.rows, self.output_schema())
 
     def validate(self) -> list:
         problems = []
         if not self.columns:
-            problems.append("Il file deve avere almeno una colonna.")
+            problems.append(tr("Il file deve avere almeno una colonna."))
         names = Counter(c.name for c in self.columns)
         for n, k in names.items():
             if k > 1:
-                problems.append(f"Nome di colonna duplicato: «{n}».")
+                problems.append(tr("Nome di colonna duplicato: «{0}».", n))
             if not n.strip():
-                problems.append("Esiste una colonna senza nome.")
+                problems.append(tr("Esiste una colonna senza nome."))
         for c in self.columns:
             if c.nullable:
                 continue
@@ -1100,15 +1158,14 @@ class DataStore:
             if vals.null_count:
                 pos = np.nonzero(vals.is_null().to_numpy(zero_copy_only=False))[0][:5]
                 rows = ", ".join(str(p + 1) for p in pos)
-                problems.append(f"La colonna obbligatoria «{c.name}» ha {vals.null_count} valori NULL "
-                                f"(righe {rows}{', ...' if vals.null_count > 5 else ''}).")
+                problems.append(tr("La colonna obbligatoria «{0}» ha {1} valori NULL (righe {2}{3}).", c.name, vals.null_count, rows, ', ...' if vals.null_count > 5 else ''))
         return problems
 
     def save(self, path: str, codec: Optional[str] = None, backup: bool = True,
              progress: Optional[Callable[[int, int], None]] = None) -> FileInfo:
         problems = self.validate()
         if problems:
-            raise EditorError("Impossibile salvare:\n• " + "\n• ".join(problems[:20]))
+            raise EditorError(tr("Impossibile salvare:\n• ") + "\n• ".join(problems[:20]))
         info = self.info
         codec = codec or (info.main_codec if info else "snappy")
         version = info.format_version if info and info.format_version in ("1.0", "2.4", "2.6") else "2.6"
@@ -1129,16 +1186,16 @@ class DataStore:
             with pa.OSFile(tmp, "rb") as fh:
                 written = pq.ParquetFile(fh).metadata.num_rows
             if written != n:
-                raise EditorError(f"Verifica fallita: scritte {written} righe invece di {n}. "
-                                  "Il file originale non è stato toccato.")
+                raise EditorError(tr("Verifica fallita: scritte {0} righe invece di {1}. Il file originale non è stato "
+                                     "toccato.", written, n))
             if backup and os.path.exists(path):
                 shutil.copy2(path, path + ".bak")
             try:
                 os.replace(tmp, path)
             except PermissionError:
-                raise EditorError("Impossibile sostituire il file: probabilmente è aperto in un altro "
-                                  "programma (Excel, Power BI, un altro editor...). Chiudilo e riprova.\n"
-                                  "Il file originale non è stato modificato.") from None
+                raise EditorError(tr("Impossibile sostituire il file: probabilmente è aperto in un altro programma (Excel, "
+                                     "Power BI, un altro editor...). Chiudilo e riprova.\n"
+                                     "Il file originale non è stato modificato.")) from None
         except BaseException:
             try:
                 os.remove(tmp)
@@ -1175,11 +1232,13 @@ def _normalize_strings(vals: pa.Array, t: pa.DataType) -> pa.Array:
     s = pc.utf8_trim_whitespace(vals.cast(pa.string()))
     s = pc.if_else(pc.equal(s, ""), pa.scalar(None, pa.string()), s)
     if pa.types.is_date(t) or pa.types.is_timestamp(t):
-        s = pc.replace_substring_regex(s, r"^(\d)([/.])", r"0\1\2")
-        s = pc.replace_substring_regex(s, r"^(\d\d)[/.](\d)([/.])", r"\1/0\2\3")
-        s = pc.replace_substring_regex(s, r"^(\d\d)[/.](\d\d)[/.](\d{4})", r"\3-\2-\1")
+        s = normalize_dates(s, FORMATS.date_order, "/.")
     elif pa.types.is_floating(t) or pa.types.is_decimal(t):
-        s = pc.replace_substring_regex(s, r"^([-+]?\d*),(\d+)$", r"\1.\2")
+        if FORMATS.decimal_comma:
+            s = pc.replace_substring_regex(s, r"^([-+]?\d*),(\d+)$", r"\1.\2")
+        else:
+            thousands = pc.match_substring_regex(s, r"^[-+]?\d{1,3}(,\d{3})+(\.\d*)?$")
+            s = pc.if_else(thousands, pc.replace_substring(s, ",", ""), s)
     elif pa.types.is_boolean(t):
         low = pc.utf8_lower(s)
         s = pc.replace_substring_regex(low, r"^(sì|si|s|vero|v|yes|y|t|x|on)$", "true")

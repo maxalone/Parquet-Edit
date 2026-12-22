@@ -69,11 +69,12 @@ def manifest(ident: dict, version: str) -> str:
     <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
   </Dependencies>
   <Resources>
+    <Resource Language="en-US" />
     <Resource Language="it-IT" />
   </Resources>
   <Applications>
     <Application Id="ParquetEdit" Executable="{EXE}" EntryPoint="Windows.FullTrustApplication">
-      <uap:VisualElements DisplayName={quoteattr(disp)} Description="Editor di file Apache Parquet con importazione CSV"
+      <uap:VisualElements DisplayName={quoteattr(disp)} Description="Editor for Apache Parquet files, with CSV import"
                           BackgroundColor="transparent" Square150x150Logo="Assets\\Square150x150Logo.png"
                           Square44x44Logo="Assets\\Square44x44Logo.png">
         <uap:DefaultTile Wide310x150Logo="Assets\\Wide310x150Logo.png" />
@@ -81,7 +82,7 @@ def manifest(ident: dict, version: str) -> str:
       <Extensions>
         <uap:Extension Category="windows.fileTypeAssociation">
           <uap:FileTypeAssociation Name="parquet">
-            <uap:DisplayName>File Parquet</uap:DisplayName>
+            <uap:DisplayName>Apache Parquet</uap:DisplayName>
             <uap:Logo>Assets\\Square44x44Logo.png</uap:Logo>
             <uap:SupportedFileTypes>
               <uap:FileType>.parquet</uap:FileType>
@@ -176,7 +177,7 @@ def run(cmd):
 
 def pack(work: Path, root: Path, tools: Path, out: Path):
     cfg = work / "priconfig.xml"
-    run([tools / "makepri.exe", "createconfig", "/cf", cfg, "/dq", "it-IT", "/o"])
+    run([tools / "makepri.exe", "createconfig", "/cf", cfg, "/dq", "en-US", "/o"])
     raw = cfg.read_bytes()
     text = raw.decode("utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig")
     # senza <packaging> makepri produce un solo resources.pri invece di uno per scala

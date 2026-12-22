@@ -1,0 +1,514 @@
+"""Lingua dell'interfaccia: italiano (testi nel codice) o inglese (dizionario EN).
+
+tr("testo {0}", valore) cerca il testo italiano in EN quando la lingua e' l'inglese.
+Un test verifica che ogni testo passato a tr() abbia la traduzione, con gli stessi segnaposto.
+"""
+from __future__ import annotations
+
+LANGUAGES = {"it": "Italiano", "en": "English"}
+_lang = "it"
+
+
+def language() -> str:
+    return _lang
+
+
+def set_language(code: str):
+    global _lang
+    if code not in LANGUAGES:
+        raise ValueError(code)
+    _lang = code
+
+
+def pick_language(choice: str, system_languages) -> str:
+    """choice: 'it', 'en' oppure altro = automatico. Italiano solo se e' la prima lingua del sistema."""
+    if choice in LANGUAGES:
+        return choice
+    first = next(iter(system_languages), "")
+    return "it" if first.lower().replace("_", "-").split("-")[0] == "it" else "en"
+
+
+def tr(text: str, *args) -> str:
+    out = EN.get(text, text) if _lang == "en" else text
+    return out.format(*args) if args else out
+
+
+EN = {
+    # ---- tipi
+    "testo": "text",
+    "booleano": "boolean",
+    "intero": "integer",
+    "numero (virgola mobile)": "number (floating point)",
+    "numero decimale esatto": "exact decimal number",
+    "data": "date",
+    "data e ora": "date and time",
+    "ora": "time",
+    "durata ({0})": "duration ({0})",
+    "binario": "binary",
+    "struttura (JSON)": "struct (JSON)",
+    "mappa (JSON)": "map (JSON)",
+    "lista (JSON)": "list (JSON)",
+    "solo NULL": "NULL only",
+    "true / false (anche si / no, 1 / 0)": "true / false (also yes / no, 1 / 0)",
+    "3.14 (anche 3,14)": "3.14",
+    "123.45 (max {0} cifre, {1} decimali)": "123.45 (up to {0} digits, {1} decimals)",
+    "2024-12-31 oppure 31/12/2024": "2024-12-31",
+    "2024-12-31 23:59:59 oppure 31/12/2024 23:59": "2024-12-31 23:59:59",
+    " (senza offset si assume {0}; con offset: +01:00)": " (without an offset, {0} is assumed; with an offset: +01:00)",
+    "numero intero di {0}": "whole number of {0}",
+    "0x48656c6c6f oppure testo semplice": "0x48656c6c6f or plain text",
+    "JSON, es. ": "JSON, e.g. ",
+    '{"chiave": valore}': '{"key": value}',
+    "[[chiave, valore], ...]": "[[key, value], ...]",
+    # ---- errori di conversione
+    "La colonna è obbligatoria (NOT NULL): serve un valore.": "This column is required (NOT NULL): enter a value.",
+    "formato ora": "time format",
+    "ora fuori intervallo": "time out of range",
+    "troppe cifre decimali per la precisione '{0}'": "too many decimal digits for precision '{0}'",
+    "serve un oggetto JSON {...}": "a JSON object {...} is required",
+    "campi non previsti: {0}": "unexpected fields: {0}",
+    "serve un oggetto JSON o una lista di coppie": "a JSON object or a list of pairs is required",
+    "ogni elemento della mappa deve essere [chiave, valore]": "each map item must be [key, value]",
+    "serve una lista JSON [...]": "a JSON list [...] is required",
+    "«{0}» è fuori intervallo per {1}: ammessi da {2} a {3}.": "“{0}” is out of range for {1}: allowed from {2} to {3}.",
+    "JSON non valido ({0}, carattere {1}). Formato atteso: {2}": "Invalid JSON ({0}, character {1}). Expected format: {2}",
+    " Troppe cifre per la precisione della colonna.": " Too many digits for the column precision.",
+    " Fuso orario non risolvibile: indica l'offset, es. +01:00.": " Time zone cannot be resolved: add an offset, e.g. +01:00.",
+    "«{0}» non è un valore valido per {1} ({2}).{3}\nEsempio: {4}": "“{0}” is not a valid {1} ({2}).{3}\nExample: {4}",
+    "«{0}» è una data ambigua: può essere giorno/mese o mese/giorno. Scrivila come 2024-12-31, oppure scegli "
+    "l'ordine in Vista > Ordine delle date.\nEsempio: 2024-12-31":
+        "“{0}” is an ambiguous date: it could be day/month or month/day. Type it as 2024-12-31, or choose the order "
+        "in View > Date order.\nExample: 2024-12-31",
+    # ---- filtri
+    "contiene": "contains",
+    "non contiene": "does not contain",
+    "è NULL": "is NULL",
+    "non è NULL": "is not NULL",
+    "Per le colonne annidate sono disponibili solo «contiene» e «è NULL».":
+        "For nested columns only “contains” and “is NULL” are available.",
+    "Valore del filtro non valido: {0}": "Invalid filter value: {0}",
+    "Per cercare i NULL usa l'operatore «è NULL».": "To find NULLs use the “is NULL” operator.",
+    "La colonna «{0}» ({1}) non è ordinabile.": "Column “{0}” ({1}) cannot be sorted.",
+    # ---- colonne e salvataggio
+    "colonna_1": "column_1",
+    "colonna_{0}": "column_{0}",
+    "Il nome della colonna non può essere vuoto.": "The column name cannot be empty.",
+    "Esiste già una colonna «{0}».": "A column named “{0}” already exists.",
+    "La colonna è obbligatoria (NOT NULL) ma la conversione produce valori NULL.":
+        "The column is required (NOT NULL) but the conversion produces NULL values.",
+    "  riga {0}: «{1}»": "  row {0}: “{1}”",
+    "Conversione a {0} impossibile: alcuni valori non sono convertibili (o perderebbero dati).\n":
+        "Cannot convert to {0}: some values cannot be converted (or would lose data).\n",
+    "Conversione a {0} non supportata: {1}": "Conversion to {0} is not supported: {1}",
+    "Il file deve avere almeno una colonna.": "The file must have at least one column.",
+    "Nome di colonna duplicato: «{0}».": "Duplicate column name: “{0}”.",
+    "Esiste una colonna senza nome.": "There is a column with no name.",
+    "La colonna obbligatoria «{0}» ha {1} valori NULL (righe {2}{3}).":
+        "Required column “{0}” has {1} NULL values (rows {2}{3}).",
+    "Impossibile salvare:\n• ": "Cannot save:\n• ",
+    "Verifica fallita: scritte {0} righe invece di {1}. Il file originale non è stato toccato.":
+        "Verification failed: {0} rows written instead of {1}. The original file was not touched.",
+    "Impossibile sostituire il file: probabilmente è aperto in un altro programma (Excel, Power BI, un altro "
+    "editor...). Chiudilo e riprova.\nIl file originale non è stato modificato.":
+        "Cannot replace the file: it is probably open in another program (Excel, Power BI, another editor...). "
+        "Close it and try again.\nThe original file was not changed.",
+    # ---- profilo
+    "Righe": "Rows",
+    "Valori distinti": "Distinct values",
+    "Minimo": "Minimum",
+    "Massimo": "Maximum",
+    "Media": "Average",
+    "Somma": "Sum",
+    # ---- importazione CSV
+    "{0} righe avevano meno campi delle intestazioni: completate con celle vuote.":
+        "{0} rows had fewer fields than the header: filled with empty cells.",
+    "{0} righe avevano campi in più, che sono stati ignorati (righe {1}{2}).":
+        "{0} rows had extra fields, which were ignored (rows {1}{2}).",
+    "«{0}»: {1} valori avevano zeri iniziali, persi nella conversione a numero. Se sono codici, reimporta la "
+    "colonna come «Testo».":
+        "“{0}”: {1} values had leading zeros, lost when converted to numbers. If they are codes, import the column "
+        "again as “Text”.",
+    "«{0}»: {1} valori non validi importati come NULL.": "“{0}”: {1} invalid values imported as NULL.",
+    "Il file contiene caratteri non validi per la codifica scelta ({0}).\nNel dialogo di importazione prova un'altra "
+    "codifica, di solito «Windows / ANSI (cp1252)».":
+        "The file contains characters that are not valid in the chosen encoding ({0}).\nTry another encoding in the "
+        "import dialog, usually “Windows / ANSI (cp1252)”.",
+    "Il file non è leggibile come CSV con queste impostazioni:\n{0}":
+        "The file cannot be read as CSV with these settings:\n{0}",
+    "Seleziona almeno una colonna da importare.": "Select at least one column to import.",
+    "riga {0}: ": "row {0}: ",
+    "valore mancante in colonna obbligatoria": "missing value in a required column",
+    "«{0}»": "“{0}”",
+    "«{0}» → {1}, {2}{3}": "“{0}” → {1}, {2}{3}",
+    "Importazione annullata: alcuni valori non sono convertibili nel tipo scelto.\n\n• ":
+        "Import cancelled: some values cannot be converted to the chosen type.\n\n• ",
+    "\n\nPer quelle colonne scegli il tipo «Testo», oppure attiva «Valori non validi → NULL».":
+        "\n\nChoose the “Text” type for those columns, or turn on “Values that cannot be converted → NULL”.",
+    # ---- scelta dei tipi
+    "Testo (string)": "Text (string)",
+    "Intero (int64)": "Integer (int64)",
+    "Intero (int32)": "Integer (int32)",
+    "Intero (int16)": "Integer (int16)",
+    "Intero (int8)": "Integer (int8)",
+    "Numero (double / float64)": "Number (double / float64)",
+    "Numero (float / float32)": "Number (float / float32)",
+    "Decimale esatto (decimal128)": "Exact decimal (decimal128)",
+    "Booleano (bool)": "Boolean (bool)",
+    "Data (date32)": "Date (date32)",
+    "Data e ora (timestamp[us])": "Date and time (timestamp[us])",
+    "Data e ora UTC (timestamp[us, UTC])": "Date and time UTC (timestamp[us, UTC])",
+    "Data e ora (timestamp[ns])": "Date and time (timestamp[ns])",
+    "Data e ora (timestamp[ms])": "Date and time (timestamp[ms])",
+    "Ora (time64[us])": "Time (time64[us])",
+    "Binario (binary)": "Binary (binary)",
+    "Lista di testi (list<string>)": "List of texts (list<string>)",
+    "Lista di interi (list<int64>)": "List of integers (list<int64>)",
+    "cifre ": "digits ",
+    "decimali ": "decimals ",
+    # ---- griglia
+    "NULL (nessun valore)": "NULL (no value)",
+    "Tipo: <code>{0}</code> — {1}": "Type: <code>{0}</code> — {1}",
+    "Obbligatoria (NOT NULL)": "Required (NOT NULL)",
+    "Ammette NULL": "Allows NULL",
+    "<i>Colonna nuova</i>": "<i>New column</i>",
+    "<i>● modificata, non ancora salvata</i>": "<i>● changed, not saved yet</i>",
+    "Riga {0} del file originale": "Row {0} of the original file",
+    "Riga aggiunta": "Added row",
+    "Modifica «{0}»": "Edit “{0}”",
+    "Formato: {0}": "Format: {0}",
+    "Ctrl+Invio": "Ctrl+Enter",
+    "Imposta NULL": "Set to NULL",
+    "Formatta JSON": "Format JSON",
+    "JSON non valido: {0}": "Invalid JSON: {0}",
+    # ---- aggiungi colonna
+    "Aggiungi colonna": "Add column",
+    "vuoto = NULL": "empty = NULL",
+    "Nome:": "Name:",
+    "Tipo:": "Type:",
+    "Valore iniziale:": "Initial value:",
+    "Una colonna obbligatoria (NOT NULL) richiede un valore iniziale per le righe esistenti.":
+        "A required column (NOT NULL) needs an initial value for the existing rows.",
+    # ---- trova
+    "Trova e sostituisci": "Find and replace",
+    "Maiuscole/minuscole": "Match case",
+    "Solo colonna corrente": "Current column only",
+    "Trova:": "Find:",
+    "Sostituisci con:": "Replace with:",
+    "Trova successivo": "Find next",
+    "Precedente": "Previous",
+    "Sostituisci tutto": "Replace all",
+    "Solo colonne di testo, solo righe visibili (rispetta il filtro)": "Text columns and visible rows only (respects the filter)",
+    "Chiudi": "Close",
+    "Nessun risultato": "No results",
+    "Risultato {0} di {1}": "Result {0} of {1}",
+    "  (ricominciato dall'inizio)": "  (restarted from the top)",
+    "  (ricominciato dalla fine)": "  (restarted from the bottom)",
+    "Nessuna occorrenza nelle colonne di testo": "No matches in text columns",
+    "Sostituisci «{0}»": "Replace “{0}”",
+    "Sostituite {0} celle (Ctrl+Z per annullare)": "{0} cells replaced (Ctrl+Z to undo)",
+    # ---- informazioni sul file
+    "Informazioni sul file": "File information",
+    "Stato:": "Status:",
+    "File nuovo, non ancora salvato": "New file, not saved yet",
+    "Percorso:": "Path:",
+    "Dimensione:": "Size:",
+    "byte": "bytes",
+    "{0} (non compresso ≈ {1})": "{0} (uncompressed ≈ {1})",
+    "Righe:": "Rows:",
+    "Colonne:": "Columns:",
+    "{0} (prima: {1} righe)": "{0} (first: {1} rows)",
+    "Compressione:": "Compression:",
+    "Versione formato:": "Format version:",
+    "Creato da:": "Created by:",
+    "Timestamp INT96:": "INT96 timestamps:",
+    "sì (mantenuti al salvataggio)": "yes (kept when saving)",
+    "sì": "yes",
+    "no": "no",
+    "Righe in memoria:": "Rows in memory:",
+    "{0} (visibili {1})": "{0} ({1} visible)",
+    "Generale": "General",
+    "Nome": "Name",
+    "Tipo": "Type",
+    "Nessun metadato chiave/valore.": "No key/value metadata.",
+    "Metadati": "Metadata",
+    "chiave": "key",
+    "valore": "value",
+    # ---- dialogo CSV
+    "UTF-8 con BOM": "UTF-8 with BOM",
+    "UTF-16 (Excel «Testo Unicode»)": "UTF-16 (Excel “Unicode Text”)",
+    "Virgola  ,": "Comma  ,",
+    "Punto e virgola  ;": "Semicolon  ;",
+    "Tabulazione": "Tab",
+    "Barra verticale  |": "Vertical bar  |",
+    "Importa CSV — {0}": "Import CSV — {0}",
+    "<b>{0}</b> · {1} · formato rilevato automaticamente, puoi correggerlo qui sotto":
+        "<b>{0}</b> · {1} · format detected automatically, you can correct it below",
+    "Punto  (1234.56)": "Point  (1,234.56)",
+    "Virgola  (1.234,56)": "Comma  (1.234,56)",
+    "La prima riga contiene i nomi delle colonne": "The first row contains the column names",
+    "Celle vuote nelle colonne di testo → NULL": "Empty cells in text columns → NULL",
+    "Valori non convertibili → NULL (altrimenti l'importazione si ferma e indica le righe)":
+        "Values that cannot be converted → NULL (otherwise the import stops and lists the rows)",
+    "Codifica:": "Encoding:",
+    "Separatore:": "Separator:",
+    "Decimali:": "Decimals:",
+    "Date:": "Dates:",
+    "Giorno/mese/anno": "Day/month/year",
+    "Mese/giorno/anno": "Month/day/year",
+    "Non so: rifiuta le date ambigue": "Not sure: reject ambiguous dates",
+    "Rifiuta le date ambigue": "Reject ambiguous dates",
+    "Destinazione:": "Destination:",
+    "Nuovo file": "New file",
+    "Aggiungi le righe in fondo al file aperto": "Append the rows to the open file",
+    " ({0} righe)": " ({0} rows)",
+    "Importa": "Import",
+    "Impossibile leggere il file con queste impostazioni: {0}": "Cannot read the file with these settings: {0}",
+    "Colonna nel CSV": "CSV column",
+    "Colonna di destinazione": "Destination column",
+    "Nome nel Parquet": "Name in Parquet",
+    "Esempi": "Examples",
+    "(ignora)": "(ignore)",
+    "Anteprima su {0} righe": "Preview of {0} rows",
+    " (il file è più lungo: i tipi sono dedotti da queste)": " (the file is longer: types are inferred from these)",
+    ". Durante l'importazione ogni valore viene comunque verificato.": ". Every value is still checked during the import.",
+    " La riga iniziale «sep=» di Excel è stata riconosciuta e saltata.":
+        " Excel's initial “sep=” line was recognized and skipped.",
+    " I valori vengono convertiti nel tipo della colonna di destinazione; le colonne del file senza corrispondenza "
+    "restano NULL.":
+        " Values are converted to the type of the destination column; unmatched columns of the file stay NULL.",
+    " Alcune date sono ambigue: scegli l'ordine in «Date» per importarle come date.":
+        " Some dates are ambiguous: choose the order in “Dates” to import them as dates.",
+    "La colonna «{0}» è assegnata a due colonne del CSV.": "Column “{0}” is assigned to two CSV columns.",
+    "Colonne obbligatorie (NOT NULL) senza corrispondenza nel CSV: ": "Required columns (NOT NULL) with no match in the CSV: ",
+    "La colonna {0} non ha un nome.": "Column {0} has no name.",
+    "Nome di colonna ripetuto: «{0}».": "Repeated column name: “{0}”.",
+    # ---- barra del filtro
+    "Filtro:": "Filter:",
+    "valore…  (Invio per filtrare)": "value…  (Enter to filter)",
+    "Distingui maiuscole/minuscole": "Match case",
+    "Filtra": "Filter",
+    "Rimuovi filtro": "Clear filter",
+    "Tutte le colonne": "All columns",
+    # ---- azioni e menu
+    "&Nuovo": "&New",
+    "Crea un nuovo file Parquet": "Create a new Parquet file",
+    "&Apri…": "&Open…",
+    "Apri un file Parquet": "Open a Parquet file",
+    "&Importa CSV…": "&Import CSV…",
+    "Importa un CSV come nuovo file o in fondo a quello aperto": "Import a CSV as a new file or append it to the open one",
+    "&Salva": "&Save",
+    "Salva (con copia .bak dell'originale)": "Save (with a .bak copy of the original)",
+    "Salva &con nome…": "Save &as…",
+    "Salva in un altro file": "Save to another file",
+    "&Esporta vista in CSV…": "&Export view to CSV…",
+    "Esporta righe visibili in CSV": "Export visible rows to CSV",
+    "&Informazioni sul file…": "File &information…",
+    "Schema, compressione, metadati": "Schema, compression, metadata",
+    "E&sci": "E&xit",
+    "&Annulla": "&Undo",
+    "&Ripeti": "&Redo",
+    "&Copia": "&Copy",
+    "Copia le celle (incollabili in Excel)": "Copy the cells (can be pasted into Excel)",
+    "Copia con &intestazioni": "Copy with &headers",
+    "I&ncolla": "&Paste",
+    "Incolla da Excel o da altre celle": "Paste from Excel or other cells",
+    "Imposta &NULL": "Set to &NULL",
+    "Svuota le celle selezionate (NULL)": "Clear the selected cells (NULL)",
+    "Modifica in &finestra…": "&Edit in window…",
+    "&Trova e sostituisci…": "&Find and replace…",
+    "Cerca in tutte le colonne": "Search all columns",
+    "Trova precedente": "Find previous",
+    "&Vai alla riga…": "&Go to row…",
+    "Inserisci riga &sotto": "Insert row &below",
+    "Inserisce righe vuote sotto la selezione": "Insert empty rows below the selection",
+    "Inserisci riga s&opra": "Insert row &above",
+    "&Duplica righe": "&Duplicate rows",
+    "Duplica le righe selezionate": "Duplicate the selected rows",
+    "&Elimina righe": "D&elete rows",
+    "Elimina le righe selezionate": "Delete the selected rows",
+    "Applica l'&ordinamento ai dati": "Apply &sort order to the data",
+    "Salva le righe nell'ordine attualmente visualizzato": "Save the rows in the order currently shown",
+    "&Aggiungi colonna…": "&Add column…",
+    "Aggiunge una colonna": "Add a column",
+    "&Rinomina colonna…": "&Rename column…",
+    "Cambia &tipo colonna…": "Change column &type…",
+    "&Elimina colonna": "&Delete column",
+    "&Profilo colonna…": "Column &profile…",
+    "Valori distinti, minimo, massimo, più frequenti": "Distinct values, minimum, maximum, most frequent",
+    "Seleziona colonna": "Select column",
+    "Seleziona riga": "Select row",
+    "Adatta &larghezza colonne": "Fit column &widths",
+    "&Filtro…": "&Filter…",
+    "&Rimuovi filtro e ordinamento": "&Clear filter and sort",
+    "Crea copia &.bak al salvataggio": "Create a &.bak copy when saving",
+    "&Scorciatoie da tastiera": "&Keyboard shortcuts",
+    "&Informazioni su ": "&About ",
+    "Come il file originale": "Same as the original file",
+    "nessuna": "none",
+    "File &recenti": "&Recent files",
+    "Compressione al salvataggio": "Compression when saving",
+    "&Modifica": "&Edit",
+    "&Righe": "&Rows",
+    "&Colonne": "&Columns",
+    "&Vista": "&View",
+    "&Aiuto": "&Help",
+    "Principale": "Main",
+    "Annulla": "Undo",
+    "Annulla: {0} (Ctrl+Z)": "Undo: {0} (Ctrl+Z)",
+    "Annulla (Ctrl+Z)": "Undo (Ctrl+Z)",
+    "Ripeti": "Redo",
+    "Ripeti: {0} (Ctrl+Y)": "Redo: {0} (Ctrl+Y)",
+    "Ripeti (Ctrl+Y)": "Redo (Ctrl+Y)",
+    "&Ordine delle date": "&Date order",
+    "Automatica (come Windows)": "Automatic (same as Windows)",
+    "La nuova lingua sarà attiva al prossimo avvio.": "The new language will be active the next time you start the app.",
+    "Ordine delle date: {0}": "Date order: {0}",
+    # ---- stato
+    " (non salvato)": " (not saved)",
+    "Senza titolo": "Untitled",
+    "Righe: <b>{0}</b>": "Rows: <b>{0}</b>",
+    " di {0} <span style='color:#b26a00'>(filtrate)</span>": " of {0} <span style='color:#b26a00'>(filtered)</span>",
+    " · Colonne: {0}": " · Columns: {0}",
+    " · Ordinate per «{0}» ({1})": " · Sorted by “{0}” ({1})",
+    "decrescente": "descending",
+    "crescente": "ascending",
+    # ---- file
+    "Apri file Parquet o CSV": "Open a Parquet or CSV file",
+    "File Parquet e CSV (*.parquet *.parq *.pq *.csv *.tsv *.txt);;File Parquet (*.parquet *.parq *.pq);;"
+    "CSV (*.csv *.tsv *.txt);;Tutti i file (*)":
+        "Parquet and CSV files (*.parquet *.parq *.pq *.csv *.tsv *.txt);;Parquet files (*.parquet *.parq *.pq);;"
+        "CSV (*.csv *.tsv *.txt);;All files (*)",
+    "Impossibile leggere «{0}» come file Parquet.\n\n{1}": "Cannot read “{0}” as a Parquet file.\n\n{1}",
+    "Il file occupa circa {0} in memoria; ne sono disponibili {1}.\nL'apertura potrebbe rallentare molto il PC. Continuare?":
+        "The file needs about {0} of memory; {1} is available.\nOpening it could slow the PC down a lot. Continue?",
+    "Apertura di {0}…": "Opening {0}…",
+    "Aperto: {0} righe, {1} colonne, {2}": "Opened: {0} rows, {1} columns, {2}",
+    "Importa CSV": "Import CSV",
+    "CSV e testo delimitato (*.csv *.tsv *.txt *.tab);;Tutti i file (*)":
+        "CSV and delimited text (*.csv *.tsv *.txt *.tab);;All files (*)",
+    "Impossibile leggere «{0}» come CSV.\n\n{1}": "Cannot read “{0}” as CSV.\n\n{1}",
+    "Importazione di {0}…": "Importing {0}…",
+    "Il CSV non contiene righe da importare.": "The CSV has no rows to import.",
+    "Importa {0} righe da {1}": "Import {0} rows from {1}",
+    "Importate {0} righe e {1} colonne da {2}": "Imported {0} rows and {1} columns from {2}",
+    ". Salva (Ctrl+S) per creare il file Parquet": ". Save (Ctrl+S) to create the Parquet file",
+    "(nessuno)": "(none)",
+    "dati.parquet": "data.parquet",
+    "dati.csv": "data.csv",
+    "Salva con nome": "Save as",
+    "File Parquet (*.parquet);;Tutti i file (*)": "Parquet files (*.parquet);;All files (*)",
+    "Salvataggio di {0}…": "Saving {0}…",
+    "Salvato: {0} righe, {1}, compressione {2}": "Saved: {0} rows, {1}, {2} compression",
+    " · copia precedente in .bak": " · previous copy in .bak",
+    "Salvare le modifiche a «{0}»?": "Save changes to “{0}”?",
+    "CSV standard, virgola, UTF-8 (*.csv)": "Standard CSV, comma, UTF-8 (*.csv)",
+    "CSV per Excel italiano, punto e virgola (*.csv)": "CSV for European Excel, semicolon and decimal comma (*.csv)",
+    "Esporta vista in CSV": "Export view to CSV",
+    "Esportazione CSV…": "Exporting CSV…",
+    "Esportate {0} righe in {1}": "Exported {0} rows to {1}",
+    # ---- selezione e appunti
+    "Celle: {0}": "Cells: {0}",
+    "Somma: {0}": "Sum: {0}",
+    "Media: {0}": "Average: {0}",
+    "Copiare {0} celle? L'operazione può richiedere tempo.": "Copy {0} cells? This may take a while.",
+    "Copiate {0} celle": "Copied {0} cells",
+    "«{0}»: {1}": "“{0}”: {1}",
+    "Incolla": "Paste",
+    "Ignorate {0} colonne in eccesso": "{0} extra columns ignored",
+    "I dati incollati superano la fine della tabella.\nAggiungere {0} righe in fondo?":
+        "The pasted data goes past the end of the table.\nAdd {0} rows at the bottom?",
+    "Riga {0}, «{1}»: {2}": "Row {0}, “{1}”: {2}",
+    "Incolla annullato, alcuni valori non sono validi:\n\n": "Paste cancelled, some values are not valid:\n\n",
+    "Incollate {0} celle": "Pasted {0} cells",
+    "Colonne obbligatorie (NOT NULL) non svuotate: {0}": "Required columns (NOT NULL) not cleared: {0}",
+    # ---- righe e colonne
+    "Inserisci righe": "Insert rows",
+    "Duplica {0} righe": "Duplicate {0} rows",
+    "Duplicate {0} righe": "Duplicated {0} rows",
+    "Elimina {0} righe": "Delete {0} rows",
+    "Eliminate {0} righe (Ctrl+Z per annullare)": "Deleted {0} rows (Ctrl+Z to undo)",
+    "Nessun ordinamento attivo: clicca un'intestazione di colonna per ordinare.":
+        "No active sort: click a column header to sort.",
+    "Applica ordinamento": "Apply sort order",
+    "Le righe verranno salvate nell'ordine visualizzato.": "The rows will be saved in the order shown.",
+    "Vai alla riga": "Go to row",
+    "Riga (1 – {0}):": "Row (1 – {0}):",
+    "Aggiungi colonna «{0}»": "Add column “{0}”",
+    "Rinomina colonna": "Rename column",
+    "Nuovo nome per «{0}»:": "New name for “{0}”:",
+    "Rinomina «{0}»": "Rename “{0}”",
+    "Cambia tipo di «{0}»": "Change type of “{0}”",
+    "Tipo attuale:": "Current type:",
+    "Nuovo tipo:": "New type:",
+    "I valori vengono convertiti senza perdita di dati; se qualche valore non è convertibile l'operazione viene "
+    "annullata e ti mostro quali righe correggere.\nDal testo sono accettati anche formati come 31/12/2024 e 3,14.":
+        "Values are converted without losing data; if a value cannot be converted the operation is cancelled and the "
+        "rows to fix are listed.",
+    "Cambia tipo «{0}» in {1}": "Change type of “{0}” to {1}",
+    "«{0}» ora è {1}": "“{0}” is now {1}",
+    "Un file Parquet deve avere almeno una colonna.": "A Parquet file must have at least one column.",
+    "Elimina colonna «{0}»": "Delete column “{0}”",
+    "Colonna «{0}» eliminata (Ctrl+Z per annullare)": "Column “{0}” deleted (Ctrl+Z to undo)",
+    "Sposta «{0}»": "Move “{0}”",
+    "<h4>Valori più frequenti</h4><table cellspacing='0' cellpadding='3'>":
+        "<h4>Most frequent values</h4><table cellspacing='0' cellpadding='3'>",
+    "Profilo di «{0}»": "Profile of “{0}”",
+    "{0} righe corrispondono al filtro": "{0} rows match the filter",
+    # ---- menu contestuali
+    "Ordina crescente ↑": "Sort ascending ↑",
+    "Ordina decrescente ↓": "Sort descending ↓",
+    "Rimuovi ordinamento": "Clear sort",
+    "Filtra su questa colonna…": "Filter this column…",
+    "Rinomina…": "Rename…",
+    "Cambia tipo…": "Change type…",
+    "Inserisci colonna a sinistra…": "Insert column to the left…",
+    "Inserisci colonna a destra…": "Insert column to the right…",
+    "Sposta a sinistra": "Move left",
+    "Sposta a destra": "Move right",
+    "Elimina colonna": "Delete column",
+    "Profilo colonna…": "Column profile…",
+    "Filtra per questo valore": "Filter by this value",
+    "Escludi questo valore": "Exclude this value",
+    # ---- aiuto
+    "Apri (Parquet o CSV) / Salva / Salva con nome": "Open (Parquet or CSV) / Save / Save as",
+    "Importa CSV (nuovo file o righe in fondo al file aperto)": "Import CSV (new file or append to the open file)",
+    "Doppio clic, F2 o digitare": "Double-click, F2 or type",
+    "Modifica la cella (Invio conferma e scende, Esc annulla)": "Edit the cell (Enter confirms and moves down, Esc cancels)",
+    "Modifica in finestra (testi lunghi, JSON)": "Edit in a window (long text, JSON)",
+    "Canc": "Del",
+    "Imposta NULL nelle celle selezionate": "Set the selected cells to NULL",
+    "Copia / copia con intestazioni / incolla (compatibile Excel)": "Copy / copy with headers / paste (Excel compatible)",
+    "Annulla / Ripeti (illimitato fino a 150 passi, anche dopo il salvataggio)": "Undo / Redo (up to 150 steps, even after saving)",
+    "Ctrl++ o Ins / Ctrl+Maiusc+Ins": "Ctrl++ or Ins / Ctrl+Shift+Ins",
+    "Inserisci righe sotto / sopra": "Insert rows below / above",
+    "Duplica righe": "Duplicate rows",
+    "Ctrl+- o Ctrl+Canc": "Ctrl+- or Ctrl+Del",
+    "Elimina righe": "Delete rows",
+    "Clic sull'intestazione": "Click a column header",
+    "Ordina (crescente → decrescente → nessuno)": "Sort (ascending → descending → none)",
+    "Trascina l'intestazione": "Drag a column header",
+    "Sposta la colonna": "Move the column",
+    "Filtro / rimuovi filtro e ordinamento": "Filter / clear filter and sort",
+    "Trova e sostituisci, successivo, precedente": "Find and replace, next, previous",
+    "Profilo della colonna": "Column profile",
+    "Informazioni sul file (schema, compressione, metadati)": "File information (schema, compression, metadata)",
+    "Ctrl+Spazio / Maiusc+Spazio": "Ctrl+Space / Shift+Space",
+    "Seleziona colonna / riga": "Select column / row",
+    "<p style='color:gray'>Colori: <span style='background:#ffd36b'>&nbsp;giallo&nbsp;</span> cella modificata non "
+    "salvata, <span style='background:#9fd8a6'>&nbsp;verde&nbsp;</span> riga nuova, <i>NULL</i> in grigio corsivo. "
+    "● sull'intestazione: colonna modificata.</p>":
+        "<p style='color:gray'>Colors: <span style='background:#ffd36b'>&nbsp;yellow&nbsp;</span> cell changed and not "
+        "saved, <span style='background:#9fd8a6'>&nbsp;green&nbsp;</span> new row, <i>NULL</i> in gray italics. "
+        "● in the header: column changed.</p>",
+    "Scorciatoie da tastiera": "Keyboard shortcuts",
+    "<h3>{0} {1}</h3><p>Editor di file Apache Parquet, con importazione CSV.</p><p>Autore: <b>{2}</b><br>"
+    "Sito professionale: <a href='{3}'>Tangram.page</a></p><p>Apache Arrow {4} · Qt (PySide6), licenza LGPLv3</p>"
+    "<p>Il file viene riscritto per intero a ogni salvataggio, in modo atomico: prima un file temporaneo verificato, "
+    "poi la sostituzione.</p>":
+        "<h3>{0} {1}</h3><p>Editor for Apache Parquet files, with CSV import.</p><p>Author: <b>{2}</b><br>"
+        "Professional website: <a href='{3}'>Tangram.page</a></p><p>Apache Arrow {4} · Qt (PySide6), LGPLv3 license</p>"
+        "<p>Every save rewrites the whole file atomically: first a verified temporary file, then the replacement.</p>",
+    "Si è verificato un errore imprevisto:\n{0}\n\nI dati in memoria non sono stati persi: se possibile salva con nome "
+    "in un nuovo file.":
+        "An unexpected error occurred:\n{0}\n\nThe data in memory has not been lost: if possible, save it as a new file.",
+}

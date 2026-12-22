@@ -68,6 +68,14 @@ def run() -> int:
         w.undo.setClean()
         w.close()
         w.settings.clear()
+        # stessa finestra in inglese
+        from . import i18n
+        i18n.set_language("en")
+        w = ui.MainWindow()
+        assert w.a_save.text() == "&Save", "inglese"
+        w.close()
+        w.settings.clear()
+        i18n.set_language("it")
         code = 0
     except Exception:
         lines.append("ERRORE\n" + traceback.format_exc())

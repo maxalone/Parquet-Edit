@@ -17,7 +17,7 @@ Parquet Edit apre i file Apache Parquet in una griglia e permette di modificarli
 
 Il file viene caricato interamente in memoria: per file più grandi della RAM serve un altro strumento. Non è adatto a modificare i singoli file di una tabella Delta, Iceberg o Hudi.
 
-Interfaccia in italiano. Autore: Massimo Camplone - https://tangram.page
+Interfaccia in italiano e inglese, scelta in base alla lingua di Windows. Autore: Massimo Camplone - https://tangram.page
 
 ## Parole chiave
 parquet, csv, arrow, data, editor, dataset

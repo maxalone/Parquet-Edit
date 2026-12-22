@@ -1,5 +1,7 @@
 # Parquet Edit
 
+[English](README.en.md)
+
 Editor desktop per file Apache Parquet: si apre e si usa come un foglio di calcolo, ma rispetta tipi, schema e metadati del file. Importa anche file CSV.
 
 ![Parquet Edit](assets/screenshot.png)
@@ -31,7 +33,7 @@ Opzioni:
 3. Prova locale (serve la Modalità sviluppatore di Windows): `Add-AppxPackage -Register "$env:LOCALAPPDATA\ParquetEditor-build\msix\stage\AppxManifest.xml"`.
 4. Carica `dist\ParquetEdit.msix` in Partner Center. Non va firmato: lo firma Microsoft.
 
-I testi per la scheda e la privacy sono in `msix\SCHEDA-STORE.md`. A ogni invio la versione (`APP_VERSION` in `pqedit\ui.py`) deve aumentare.
+I testi per la scheda e la privacy sono in `msix\SCHEDA-STORE.md` (italiano) e `msix\STORE-LISTING-EN.md` (inglese). A ogni invio la versione (`APP_VERSION` in `pqedit\ui.py`) deve aumentare.
 
 In alternativa il workflow `.github/workflows/build-windows.yml` fa la stessa build su GitHub Actions (avvio manuale o tag `v*`) e pubblica lo zip come artifact.
 
@@ -68,6 +70,23 @@ Durante l'importazione ogni valore viene verificato. Se uno non è convertibile,
 Le righe con meno campi vengono completate con celle vuote. I campi in più compaiono come colonne aggiuntive nell'anteprima; se vanno oltre il campione vengono ignorati, e il riepilogo lo segnala.
 
 Prestazioni: 1 milione di righe con virgola decimale e date italiane si importano in un paio di secondi.
+
+## Lingua, date e numeri
+
+L'interfaccia è in italiano se la prima lingua di Windows è l'italiano, in inglese in tutti gli altri casi. Si può scegliere da *Vista → Lingua / Language*; il cambio vale dal riavvio.
+
+La lingua cambia anche il modo di leggere i valori digitati, incollati o convertiti:
+
+| | Italiano | Inglese |
+|---|---|---|
+| `03/04/2026` | 3 aprile | rifiutata perché ambigua |
+| `31/12/2026`, `12/31/2026` | solo la prima | entrambe, perché non ambigue |
+| `3,14` | 3.14 | rifiutato |
+| `1,234` | 1.234 | 1234 |
+
+L'ordine delle date si può fissare da *Vista → Ordine delle date*. L'importazione CSV ha un'impostazione propria, che riconosce l'ordine quando nel file c'è almeno un giorno oltre il 12. Le date con i punti (`31.12.2026`) sono sempre giorno.mese.anno.
+
+I testi inglesi sono in `pqedit/i18n.py`: un test verifica che ogni testo abbia la traduzione.
 
 ## Cosa fa
 
@@ -162,10 +181,11 @@ File di 3 milioni di righe e 4 colonne, macchina virtuale a 2 core:
 ## Struttura del codice
 
 - `pqedit/core.py`: modello dati, senza Qt. Tipi, parsing e formattazione, modifiche come oggetti `Change` con `apply()`/`revert()`, viste ordinate/filtrate, salvataggio.
+- `pqedit/i18n.py`: scelta della lingua e testi inglesi.
 - `pqedit/csvimport.py`: importazione CSV (rilevamento del formato, inferenza dei tipi, conversione verificata).
 - `pqedit/ui.py`: interfaccia PySide6.
 - `pqedit/selftest.py`: autodiagnosi dell'eseguibile (`ParquetEditor.exe --selftest`, esito in `%TEMP%\parquet-editor-selftest.log`).
-- `tests/`: 74 test (core, CSV e interfaccia in modalità offscreen). Si eseguono con `$env:QT_QPA_PLATFORM='offscreen'; .\.venv\Scripts\python -m pytest -q tests`.
+- `tests/`: 94 test (core, CSV, lingue, MSIX e interfaccia in modalità offscreen). Si eseguono con `$env:QT_QPA_PLATFORM='offscreen'; .\.venv\Scripts\python -m pytest -q tests`.
 
 Gli errori imprevisti vengono mostrati con i dettagli e registrati in `%TEMP%\parquet-editor-errori.log`.
 
