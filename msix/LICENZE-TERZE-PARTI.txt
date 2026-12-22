@@ -1,0 +1,16 @@
+Parquet Edit usa i seguenti componenti di terze parti.
+
+Qt 6 e PySide6 / shiboken6 - GNU LGPL v3
+  Usati come librerie dinamiche separate e non modificate.
+  Sorgenti: https://code.qt.io/  -  https://download.qt.io/
+  Testo della licenza: https://www.gnu.org/licenses/lgpl-3.0.html
+Apache Arrow (pyarrow) - Apache License 2.0
+  https://arrow.apache.org/
+NumPy - BSD 3-Clause
+  https://numpy.org/
+Python - PSF License
+  https://www.python.org/
+PyInstaller (bootloader) - GPL v2 con eccezione per le applicazioni distribuite
+  https://pyinstaller.org/
+
+I testi forniti con ciascun componente sono nelle sottocartelle.

@@ -1,0 +1,1375 @@
+"""Parquet Editor - modello dati.
+
+Nessuna dipendenza da Qt: tutta la logica (tipi, modifiche, undo, viste,
+salvataggio) vive qui ed è testabile da riga di comando.
+
+Modello:
+- ogni Column ha un array `data` indicizzato per *row id* (id stabile di riga);
+- `rows` è l'elenco degli id nell'ordine dei dati (quello che verra' salvato);
+- `view` è l'elenco degli id mostrati (ordinati/filtrati);
+- le modifiche puntuali sono un overlay `edits[col_key][row_id] -> pa.Array(len 1)`;
+- le modifiche massive sostituiscono l'intera colonna (ColumnReplace).
+Ogni operazione è un oggetto Change con apply()/revert(): l'undo è esatto.
+"""
+from __future__ import annotations
+
+import csv
+import datetime as dt
+import decimal
+import json
+import math
+import os
+import re
+import shutil
+from collections import Counter
+from dataclasses import dataclass
+from typing import Callable, Optional
+
+import numpy as np
+import pyarrow as pa
+import pyarrow.compute as pc
+import pyarrow.parquet as pq
+
+SENTINEL = 2 ** 62            # row id fittizio: produce NULL
+BULK_THRESHOLD = 20_000       # oltre questa soglia una modifica sostituisce la colonna
+CODECS = ["snappy", "zstd", "gzip", "brotli", "lz4", "none"]
+_ARROW_ERRORS = (pa.ArrowInvalid, pa.ArrowNotImplementedError, pa.ArrowTypeError)
+
+
+class ParseError(ValueError):
+    """Valore digitato non convertibile nel tipo della colonna."""
+
+
+class EditorError(Exception):
+    """Errore da mostrare all'utente cosi' com'e'."""
+
+
+# --------------------------------------------------------------------------- tipi
+
+def _has(name: str) -> Callable:
+    return getattr(pa.types, name, lambda t: False)
+
+
+def is_string(t: pa.DataType) -> bool:
+    return pa.types.is_string(t) or pa.types.is_large_string(t) or _has("is_string_view")(t)
+
+
+def is_binary(t: pa.DataType) -> bool:
+    return (pa.types.is_binary(t) or pa.types.is_large_binary(t)
+            or pa.types.is_fixed_size_binary(t) or _has("is_binary_view")(t))
+
+
+def is_list_like(t: pa.DataType) -> bool:
+    return (pa.types.is_list(t) or pa.types.is_large_list(t) or pa.types.is_fixed_size_list(t)
+            or _has("is_list_view")(t) or _has("is_large_list_view")(t))
+
+
+def is_nested(t: pa.DataType) -> bool:
+    return pa.types.is_nested(t)
+
+
+def is_numeric(t: pa.DataType) -> bool:
+    return pa.types.is_integer(t) or pa.types.is_floating(t) or pa.types.is_decimal(t)
+
+
+def storage(t: pa.DataType) -> pa.DataType:
+    return t.storage_type if isinstance(t, pa.ExtensionType) else t
+
+
+def type_label(t: pa.DataType) -> str:
+    t = storage(t)
+    if is_string(t):
+        return "testo"
+    if pa.types.is_boolean(t):
+        return "booleano"
+    if pa.types.is_integer(t):
+        return "intero"
+    if pa.types.is_floating(t):
+        return "numero (virgola mobile)"
+    if pa.types.is_decimal(t):
+        return "numero decimale esatto"
+    if pa.types.is_date(t):
+        return "data"
+    if pa.types.is_timestamp(t):
+        return "data e ora" + (f" ({t.tz})" if t.tz else "")
+    if pa.types.is_time(t):
+        return "ora"
+    if pa.types.is_duration(t):
+        return f"durata ({t.unit})"
+    if is_binary(t):
+        return "binario"
+    if pa.types.is_struct(t):
+        return "struttura (JSON)"
+    if pa.types.is_map(t):
+        return "mappa (JSON)"
+    if is_list_like(t):
+        return "lista (JSON)"
+    if pa.types.is_null(t):
+        return "solo NULL"
+    return str(t)
+
+
+def type_example(t: pa.DataType) -> str:
+    t = storage(t)
+    if pa.types.is_boolean(t):
+        return "true / false (anche si / no, 1 / 0)"
+    if pa.types.is_integer(t):
+        return "42"
+    if pa.types.is_floating(t):
+        return "3.14 (anche 3,14)"
+    if pa.types.is_decimal(t):
+        return f"123.45 (max {t.precision} cifre, {t.scale} decimali)"
+    if pa.types.is_date(t):
+        return "2024-12-31 oppure 31/12/2024"
+    if pa.types.is_timestamp(t):
+        base = "2024-12-31 23:59:59 oppure 31/12/2024 23:59"
+        return base + (f" (senza offset si assume {t.tz}; con offset: +01:00)" if t.tz else "")
+    if pa.types.is_time(t):
+        return "23:59:59"
+    if pa.types.is_duration(t):
+        return f"numero intero di {t.unit}"
+    if is_binary(t):
+        return "0x48656c6c6f oppure testo semplice"
+    if is_nested(t):
+        return "JSON, es. " + _json_skeleton(t)
+    return str(t)
+
+
+def _json_skeleton(t: pa.DataType) -> str:
+    t = storage(t)
+    if pa.types.is_struct(t):
+        inner = ", ".join(f'"{t.field(i).name}": ...' for i in range(min(t.num_fields, 3)))
+        return "{" + inner + (", ..." if t.num_fields > 3 else "") + "}"
+    if pa.types.is_map(t):
+        return '{"chiave": valore}' if is_string(t.key_type) else "[[chiave, valore], ...]"
+    if is_list_like(t):
+        return "[ ... ]"
+    return "..."
+
+
+# ------------------------------------------------------------ formattazione
+
+def _jsonable(v, t: pa.DataType):
+    if v is None:
+        return None
+    t = storage(t)
+    if pa.types.is_dictionary(t):
+        return _jsonable(v, t.value_type)
+    if pa.types.is_struct(t):
+        return {t.field(i).name: _jsonable(v.get(t.field(i).name), t.field(i).type)
+                for i in range(t.num_fields)}
+    if pa.types.is_map(t):
+        pairs = [(_jsonable(k, t.key_type), _jsonable(x, t.item_type)) for k, x in v]
+        if is_string(t.key_type):
+            return {k: x for k, x in pairs}
+        return [[k, x] for k, x in pairs]
+    if is_list_like(t):
+        return [_jsonable(x, t.value_type) for x in v]
+    if isinstance(v, (bool, int, str)):
+        return v
+    if isinstance(v, float):
+        return v if math.isfinite(v) else str(v)
+    if isinstance(v, decimal.Decimal):
+        return str(v)
+    if isinstance(v, (bytes, bytearray, memoryview)):
+        return "0x" + bytes(v).hex()
+    if isinstance(v, dt.datetime):
+        return v.isoformat(sep=" ")
+    if isinstance(v, (dt.date, dt.time)):
+        return v.isoformat()
+    if isinstance(v, dt.timedelta):
+        return str(v)
+    return str(v)
+
+
+def _temporal_to_string(arr) -> pa.Array:
+    try:
+        return pc.cast(arr, pa.string())
+    except (pa.ArrowInvalid, pa.ArrowNotImplementedError):
+        t = arr.type
+        if pa.types.is_timestamp(t) and t.tz:
+            # database dei fusi non disponibile: mostra in UTC
+            naive = arr.cast(pa.timestamp(t.unit))
+            s = pc.cast(naive, pa.string())
+            return pc.if_else(pc.is_null(s), s, pc.binary_join_element_wise(s, "Z", ""))
+        raise
+
+
+def string_array(arr) -> pa.Array:
+    """Rappresentazione testuale vettoriale (per ricerca/filtri)."""
+    if isinstance(arr, pa.ChunkedArray):
+        arr = arr.combine_chunks()
+    t = arr.type
+    if isinstance(t, pa.ExtensionType):
+        arr, t = arr.storage, t.storage_type
+    if is_string(t):
+        return arr.cast(pa.string()) if not pa.types.is_string(t) else arr
+    if pa.types.is_null(t):
+        return pa.nulls(len(arr), pa.string())
+    if is_nested(t) or is_binary(t) or pa.types.is_dictionary(t):
+        return pa.array(format_array(arr), pa.string())
+    try:
+        return _temporal_to_string(arr)
+    except (pa.ArrowInvalid, pa.ArrowNotImplementedError):
+        return pa.array([None if v is None else str(v) for v in arr.to_pylist()], pa.string())
+
+
+def format_array(arr) -> list:
+    """Testo di ogni valore (None = NULL). Ogni testo è riconvertibile con parse_value."""
+    if isinstance(arr, pa.ChunkedArray):
+        arr = arr.combine_chunks()
+    t = arr.type
+    if isinstance(t, pa.ExtensionType):
+        arr, t = arr.storage, t.storage_type
+    if pa.types.is_dictionary(t):
+        arr = arr.dictionary_decode()
+        t = arr.type
+    if pa.types.is_null(t):
+        return [None] * len(arr)
+    if is_string(t):
+        return arr.to_pylist()
+    if is_binary(t):
+        return [None if v is None else "0x" + v.hex() for v in arr.to_pylist()]
+    if pa.types.is_boolean(t):
+        return [None if v is None else ("true" if v else "false") for v in arr.to_pylist()]
+    if is_nested(t):
+        return _format_nested(arr)
+    try:
+        return _temporal_to_string(arr).to_pylist()
+    except (pa.ArrowInvalid, pa.ArrowNotImplementedError):
+        return [None if v is None else str(v) for v in arr.to_pylist()]
+
+
+def _display_type(t: pa.DataType) -> pa.DataType:
+    """Tipo annidato con le foglie temporali convertite in testo (precisione ns senza pandas)."""
+    if pa.types.is_struct(t):
+        return pa.struct([pa.field(t.field(i).name, _display_type(t.field(i).type), t.field(i).nullable)
+                          for i in range(t.num_fields)])
+    if pa.types.is_map(t):
+        return pa.map_(t.key_type, _display_type(t.item_type))
+    if pa.types.is_large_list(t):
+        return pa.large_list(_display_type(t.value_type))
+    if pa.types.is_fixed_size_list(t):
+        return pa.list_(_display_type(t.value_type), t.list_size)
+    if pa.types.is_list(t):
+        return pa.list_(_display_type(t.value_type))
+    if pa.types.is_timestamp(t) or pa.types.is_time(t) or pa.types.is_date(t):
+        return pa.string()
+    return t
+
+
+def _format_nested(arr: pa.Array) -> list:
+    t = arr.type
+    dt_ = _display_type(t)
+    src = arr
+    if dt_ != t:
+        try:
+            src = pc.cast(arr, dt_)
+        except _ARROW_ERRORS:
+            src = arr
+    try:
+        values = src.to_pylist()
+    except (ValueError, TypeError, *_ARROW_ERRORS):
+        return [None if not arr[i].is_valid else str(arr[i]) for i in range(len(arr))]
+    return [None if v is None else json.dumps(_jsonable(v, src.type), ensure_ascii=False) for v in values]
+
+
+def edit_text(arr, pretty: bool = False) -> Optional[str]:
+    """Testo completo di un singolo valore, per l'editor."""
+    v = format_array(arr)[0]
+    if v is not None and pretty and is_nested(storage(arr.type)):
+        try:
+            return json.dumps(json.loads(v), ensure_ascii=False, indent=2)
+        except ValueError:
+            return v
+    return v
+
+
+# ------------------------------------------------------------------ parsing
+
+_TRUE = {"true", "1", "si", "sì", "s", "vero", "v", "yes", "y", "t", "x", "on"}
+_FALSE = {"false", "0", "no", "n", "falso", "f", "off"}
+_DMY = re.compile(r"(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})")
+_DMY_TS = re.compile(r"(\d{1,2})[/.](\d{1,2})[/.](\d{4})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2})([.,]\d+)?)?)?(.*)")
+_TIME = re.compile(r"(\d{1,2}):(\d{2})(?::(\d{2})(?:[.,](\d{1,9}))?)?")
+_UNIT = {"s": 1_000_000_000, "ms": 1_000_000, "us": 1_000, "ns": 1}
+
+
+def _comma(s: str) -> str:
+    if "," in s and "." not in s and s.count(",") == 1:
+        return s.replace(",", ".")
+    return s
+
+
+def _null(t: pa.DataType, nullable: bool) -> pa.Array:
+    if not nullable:
+        raise ParseError("La colonna è obbligatoria (NOT NULL): serve un valore.")
+    return pa.nulls(1, t)
+
+
+def _short(s: str, n: int = 40) -> str:
+    return s if len(s) <= n else s[: n - 1] + "…"
+
+
+def _parse_date(s: str) -> dt.date:
+    try:
+        return dt.date.fromisoformat(s)
+    except ValueError:
+        m = _DMY.fullmatch(s)
+        if not m:
+            raise
+        return dt.date(int(m.group(3)), int(m.group(2)), int(m.group(1)))
+
+
+def _parse_timestamp(s: str, t: pa.DataType) -> pa.Array:
+    m = _DMY_TS.fullmatch(s)
+    if m:
+        d, mo, y, hh, mi, ss, frac, rest = m.groups()
+        s = f"{int(y):04d}-{int(mo):02d}-{int(d):02d} {int(hh or 0):02d}:{int(mi or 0):02d}:{int(ss or 0):02d}"
+        if frac:
+            s += "." + frac[1:]
+        s += rest.strip()
+    arr = pa.array([s.replace(",", ".")])
+    if not t.tz:
+        return pc.cast(arr, t)
+    try:
+        return pc.cast(arr, t)
+    except pa.ArrowInvalid:
+        naive = pc.cast(arr, pa.timestamp(t.unit))
+        return pc.assume_timezone(naive, t.tz)
+
+
+def _parse_time(s: str, t: pa.DataType) -> pa.Array:
+    m = _TIME.fullmatch(s)
+    if not m:
+        raise ValueError("formato ora")
+    h, mi, sec, frac = int(m.group(1)), int(m.group(2)), int(m.group(3) or 0), m.group(4) or ""
+    if h > 23 or mi > 59 or sec > 59:
+        raise ValueError("ora fuori intervallo")
+    ns = ((h * 60 + mi) * 60 + sec) * 1_000_000_000 + int(frac.ljust(9, "0"))
+    factor = _UNIT[t.unit]
+    if ns % factor:
+        raise ValueError(f"troppe cifre decimali per la precisione '{t.unit}'")
+    base = pa.int64() if pa.types.is_time64(t) else pa.int32()
+    return pc.cast(pa.array([ns // factor], base), t)
+
+
+def _leaf_from_json(o, t: pa.DataType):
+    if is_string(t):
+        return o if isinstance(o, str) else json.dumps(o, ensure_ascii=False)
+    if pa.types.is_boolean(t) and isinstance(o, bool):
+        return o
+    if pa.types.is_integer(t) and isinstance(o, int) and not isinstance(o, bool):
+        return o
+    if pa.types.is_floating(t) and isinstance(o, (int, float)) and not isinstance(o, bool):
+        return float(o)
+    arr = parse_value(o if isinstance(o, str) else json.dumps(o), t)
+    return arr[0]       # scalare Arrow: conserva i nanosecondi anche senza pandas
+
+
+def _from_jsonable(o, t: pa.DataType):
+    if o is None:
+        return None
+    t = storage(t)
+    if pa.types.is_dictionary(t):
+        return _from_jsonable(o, t.value_type)
+    if pa.types.is_struct(t):
+        if not isinstance(o, dict):
+            raise ValueError("serve un oggetto JSON {...}")
+        names = [t.field(i).name for i in range(t.num_fields)]
+        extra = set(o) - set(names)
+        if extra:
+            raise ValueError(f"campi non previsti: {', '.join(sorted(extra))}")
+        return {t.field(i).name: _from_jsonable(o.get(t.field(i).name), t.field(i).type)
+                for i in range(t.num_fields)}
+    if pa.types.is_map(t):
+        items = list(o.items()) if isinstance(o, dict) else o
+        if not isinstance(items, list):
+            raise ValueError("serve un oggetto JSON o una lista di coppie")
+        out = []
+        for it in items:
+            if not isinstance(it, (list, tuple)) or len(it) != 2:
+                raise ValueError("ogni elemento della mappa deve essere [chiave, valore]")
+            out.append((_from_jsonable(it[0], t.key_type), _from_jsonable(it[1], t.item_type)))
+        return out
+    if is_list_like(t):
+        if not isinstance(o, list):
+            raise ValueError("serve una lista JSON [...]")
+        return [_from_jsonable(x, t.value_type) for x in o]
+    return _leaf_from_json(o, t)
+
+
+
+
+def parse_value(text: Optional[str], t: pa.DataType, nullable: bool = True) -> pa.Array:
+    """Converte il testo digitato in un pa.Array di lunghezza 1 del tipo t.
+
+    Stringa vuota o "NULL" = NULL per tutti i tipi tranne il testo.
+    """
+    if text is None:
+        return _null(t, nullable)
+    if isinstance(t, pa.ExtensionType):
+        inner = parse_value(text, t.storage_type, nullable)
+        return pa.ExtensionArray.from_storage(t, inner)
+    if pa.types.is_dictionary(t):
+        inner = parse_value(text, t.value_type, nullable)
+        return pc.dictionary_encode(inner).cast(t)
+    if is_string(t):
+        return pa.array([text], t)
+    s = text.strip()
+    if s == "" or s.upper() == "NULL":
+        return _null(t, nullable)
+    try:
+        if pa.types.is_boolean(t):
+            low = s.lower()
+            if low in _TRUE:
+                return pa.array([True], t)
+            if low in _FALSE:
+                return pa.array([False], t)
+            raise ValueError("booleano")
+        if pa.types.is_integer(t):
+            v = int(s)
+            info = np.iinfo(t.to_pandas_dtype())
+            if not info.min <= v <= info.max:
+                raise ParseError(f"«{_short(s)}» è fuori intervallo per {t}: "
+                                 f"ammessi da {info.min} a {info.max}.")
+            return pa.array([v], t)
+        if pa.types.is_floating(t):
+            return pc.cast(pa.array([float(_comma(s))], pa.float64()), t, safe=False)
+        if pa.types.is_decimal(t):
+            decimal.Decimal(_comma(s))   # validazione sintattica
+            return pc.cast(pa.array([_comma(s)]), t)
+        if pa.types.is_date(t):
+            return pa.array([_parse_date(s)], t)
+        if pa.types.is_timestamp(t):
+            return _parse_timestamp(s, t)
+        if pa.types.is_time(t):
+            return _parse_time(s, t)
+        if pa.types.is_duration(t):
+            return pc.cast(pa.array([int(s)], pa.int64()), t)
+        if is_binary(t):
+            b = bytes.fromhex(s[2:]) if s.lower().startswith("0x") else text.encode("utf-8")
+            return pa.array([b], t)
+        if is_nested(t):
+            obj = json.loads(s)
+            return pa.array([_from_jsonable(obj, t)], t)
+        if pa.types.is_null(t):
+            raise ValueError("solo NULL")
+        return pc.cast(pa.array([s]), t)
+    except ParseError:
+        raise
+    except json.JSONDecodeError as e:
+        raise ParseError(f"JSON non valido ({e.msg}, carattere {e.pos + 1}). "
+                         f"Formato atteso: {type_example(t)}") from None
+    except (ValueError, TypeError, OverflowError, decimal.InvalidOperation, *_ARROW_ERRORS) as e:
+        detail = ""
+        msg = str(e)
+        if "precision" in msg or "data loss" in msg or "Rescaling" in msg:
+            detail = " Troppe cifre per la precisione della colonna."
+        elif "timezone" in msg.lower():
+            detail = " Fuso orario non risolvibile: indica l'offset, es. +01:00."
+        elif is_nested(t) and not isinstance(e, _ARROW_ERRORS):
+            detail = f" {msg}."
+        raise ParseError(f"«{_short(s)}» non è un valore valido per {type_label(t)} ({t}).{detail}"
+                         f"\nEsempio: {type_example(t)}") from None
+
+
+def parse_column(texts: list, t: pa.DataType, nullable: bool = True):
+    """Converte molti testi in una volta (incolla). Vuoto = NULL se ammesso.
+
+    Ritorna (pa.Array, []) oppure (None, [(indice, messaggio), ...]) con al massimo 10 errori.
+    """
+    if is_string(t):
+        vals = [None if (s == "" and nullable) else s for s in texts]
+        return pa.array(vals, t), []
+    plain = not (is_nested(t) or is_binary(t) or isinstance(t, pa.ExtensionType)
+                 or pa.types.is_dictionary(t) or pa.types.is_time(t) or pa.types.is_duration(t))
+    if plain and texts:
+        try:
+            s = _normalize_strings(pa.array(texts, pa.string()), t)
+            s = pc.if_else(pc.equal(pc.utf8_upper(s), "NULL"), pa.scalar(None, pa.string()), s)
+            arr = pc.cast(s, t, safe=True)
+            if nullable or arr.null_count == 0:
+                return arr, []
+        except _ARROW_ERRORS:
+            pass
+    out, errors = [], []
+    for i, s in enumerate(texts):
+        try:
+            out.append(parse_value(s, t, nullable))
+        except ParseError as e:
+            errors.append((i, str(e)))
+            if len(errors) >= 10:
+                break
+    if errors:
+        return None, errors
+    return (pa.concat_arrays(out) if out else pa.array([], t)), []
+
+
+# --------------------------------------------------------------- strutture
+
+@dataclass
+class Column:
+    key: int
+    name: str
+    type: pa.DataType
+    nullable: bool = True
+    metadata: Optional[dict] = None
+    data: Optional[pa.ChunkedArray] = None      # indicizzato per row id
+    orig_type: Optional[pa.DataType] = None     # tipo nel file (es. dictionary)
+    origin: Optional[str] = None                # nome nel file, None se nuova
+
+    @property
+    def field(self) -> pa.Field:
+        return pa.field(self.name, self.type, self.nullable, self.metadata)
+
+    @property
+    def n_src(self) -> int:
+        return 0 if self.data is None else len(self.data)
+
+    def output_field(self) -> pa.Field:
+        if self.orig_type is not None and pa.types.is_dictionary(self.orig_type) \
+                and self.orig_type.value_type == self.type:
+            return pa.field(self.name, self.orig_type, self.nullable, self.metadata)
+        return self.field
+
+
+@dataclass
+class FileInfo:
+    path: str
+    file_size: int
+    num_rows: int
+    num_columns: int
+    num_row_groups: int
+    row_group_rows: int
+    created_by: str
+    format_version: str
+    codecs: dict
+    int96: bool
+    uncompressed_bytes: int
+    schema: pa.Schema
+    kv_metadata: dict
+
+    @property
+    def main_codec(self) -> str:
+        if not self.codecs:
+            return "snappy"
+        name = Counter(self.codecs.values()).most_common(1)[0][0].upper()
+        return {"UNCOMPRESSED": "none", "LZ4_RAW": "lz4", "LZ4": "lz4", "SNAPPY": "snappy",
+                "ZSTD": "zstd", "GZIP": "gzip", "BROTLI": "brotli"}.get(name, "snappy")
+
+
+@dataclass
+class Filter:
+    col_key: Optional[int]      # None = tutte le colonne
+    op: str                     # contains, not_contains, =, !=, >, >=, <, <=, is_null, not_null
+    text: str = ""
+    case_sensitive: bool = False
+
+
+FILTER_OPS = [("contains", "contiene"), ("not_contains", "non contiene"), ("=", "="),
+              ("!=", "≠"), (">", ">"), (">=", "≥"), ("<", "<"), ("<=", "≤"),
+              ("is_null", "è NULL"), ("not_null", "non è NULL")]
+
+
+@dataclass
+class RowsChange:
+    ids: np.ndarray
+    data_pos: np.ndarray
+    view_pos: np.ndarray
+    view_ids: np.ndarray
+
+
+def inspect(path: str) -> FileInfo:
+    """Legge solo i metadati del file (veloce, non carica i dati)."""
+    st = os.stat(path)
+    with pa.OSFile(path, "rb") as fh:
+        pf = pq.ParquetFile(fh)
+        md = pf.metadata
+        schema = pf.schema_arrow
+        int96 = any(md.schema.column(j).physical_type == "INT96" for j in range(md.num_columns))
+        codecs = {}
+        rg_rows = 0
+        if md.num_row_groups:
+            rg0 = md.row_group(0)
+            rg_rows = rg0.num_rows
+            for j in range(rg0.num_columns):
+                c = rg0.column(j)
+                codecs[c.path_in_schema] = c.compression
+        unc = sum(md.row_group(i).total_byte_size for i in range(md.num_row_groups))
+        kv = {}
+        for k, v in (md.metadata or {}).items():
+            if k == b"ARROW:schema":
+                continue
+            kv[k.decode("utf-8", "replace")] = v.decode("utf-8", "replace")
+        return FileInfo(path=os.path.abspath(path), file_size=st.st_size, num_rows=md.num_rows,
+                        num_columns=len(schema), num_row_groups=md.num_row_groups,
+                        row_group_rows=rg_rows, created_by=md.created_by or "",
+                        format_version=str(md.format_version), codecs=codecs, int96=int96,
+                        uncompressed_bytes=unc, schema=schema, kv_metadata=kv)
+
+
+def available_memory() -> Optional[int]:
+    """RAM disponibile in byte (Windows/Linux), None se non determinabile."""
+    try:
+        if os.name == "nt":
+            import ctypes
+
+            class MS(ctypes.Structure):
+                _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
+                            ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                            ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                            ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                            ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+            ms = MS()
+            ms.dwLength = ctypes.sizeof(MS)
+            ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(ms))
+            return int(ms.ullAvailPhys)
+        with open("/proc/meminfo") as f:
+            for line in f:
+                if line.startswith("MemAvailable:"):
+                    return int(line.split()[1]) * 1024
+    except Exception:
+        return None
+    return None
+
+
+# ------------------------------------------------------------------- store
+
+class DataStore:
+    def __init__(self, columns: list, n_rows: int, info: Optional[FileInfo] = None,
+                 schema_metadata: Optional[dict] = None):
+        self.columns: list[Column] = columns
+        self.rows = np.arange(n_rows, dtype=np.int64)
+        self.view = self.rows.copy()
+        self.n_base = n_rows
+        self.next_row_id = n_rows
+        self.edits: dict[int, dict[int, pa.Array]] = {}
+        self.info = info
+        self.schema_metadata = dict(schema_metadata or {})
+        self.sort: Optional[tuple[int, bool]] = None     # (col_key, discendente)
+        self.filters: list[Filter] = []
+        self._next_key = max((c.key for c in columns), default=-1) + 1
+        self._colmap = {}
+        self._reindex()
+        self.original_signature = self.signature()
+        self.mark_saved()
+
+    # ---- costruzione
+    @classmethod
+    def from_table(cls, table: pa.Table, info: Optional[FileInfo] = None) -> "DataStore":
+        cols = []
+        for i, f in enumerate(table.schema):
+            data = table.column(i)
+            t, orig = f.type, None
+            if pa.types.is_dictionary(t):
+                orig, t = t, t.value_type
+                data = pa.chunked_array([ch.dictionary_decode() for ch in data.chunks], type=t)
+            cols.append(Column(key=i, name=f.name, type=t, nullable=f.nullable, metadata=f.metadata,
+                               data=data, orig_type=orig, origin=f.name))
+        return cls(cols, table.num_rows, info, table.schema.metadata)
+
+    @classmethod
+    def load(cls, path: str, progress: Optional[Callable[[int, int], None]] = None) -> "DataStore":
+        info = inspect(path)
+        with pa.OSFile(path, "rb") as fh:
+            pf = pq.ParquetFile(fh)
+            n = pf.metadata.num_row_groups
+            parts = []
+            for i in range(n):
+                parts.append(pf.read_row_group(i))
+                if progress:
+                    progress(i + 1, n)
+            table = pa.concat_tables(parts) if parts else pf.schema_arrow.empty_table()
+        return cls.from_table(table, info)
+
+    @classmethod
+    def new(cls) -> "DataStore":
+        st = cls([Column(key=0, name="colonna_1", type=pa.string())], 0)
+        RowsInsert(st, st.allocate_row_ids(1), None).apply()
+        st.original_signature = ()
+        st.mark_saved()
+        return st
+
+    # ---- colonne
+    def _reindex(self):
+        self._colmap = {c.key: c for c in self.columns}
+
+    def col(self, key: int) -> Optional[Column]:
+        return self._colmap.get(key)
+
+    def col_index(self, key: int) -> int:
+        for i, c in enumerate(self.columns):
+            if c.key == key:
+                return i
+        return -1
+
+    def new_key(self) -> int:
+        k = self._next_key
+        self._next_key += 1
+        return k
+
+    def signature(self) -> tuple:
+        return tuple((c.name, str(c.output_field().type), c.nullable) for c in self.columns)
+
+    def check_name(self, name: str, exclude_key: Optional[int] = None):
+        name = name.strip()
+        if not name:
+            raise EditorError("Il nome della colonna non può essere vuoto.")
+        for c in self.columns:
+            if c.name == name and c.key != exclude_key:
+                raise EditorError(f"Esiste già una colonna «{name}».")
+        return name
+
+    # ---- valori
+    def values(self, col: Column, row_ids, with_edits: bool = True) -> pa.Array:
+        row_ids = np.asarray(row_ids, dtype=np.int64)
+        n_src = col.n_src
+        idx = np.where(row_ids < n_src, row_ids, n_src)
+        chunks = list(col.data.chunks) if col.data is not None else []
+        chunks.append(pa.nulls(1, col.type))
+        ed = self.edits.get(col.key) if with_edits else None
+        if ed and len(row_ids):
+            ed_ids = np.fromiter(ed.keys(), dtype=np.int64, count=len(ed))
+            mask = np.isin(row_ids, ed_ids)
+            if mask.any():
+                sel = row_ids[mask]
+                chunks.append(pa.concat_arrays([ed[int(r)] for r in sel]))
+                idx[mask] = n_src + 1 + np.arange(int(mask.sum()))
+        ca = pa.chunked_array(chunks, type=col.type)
+        return ca.take(pa.array(idx, pa.int64())).combine_chunks()
+
+    def cell(self, row_id: int, col: Column) -> pa.Array:
+        e = self.edits.get(col.key, {}).get(row_id)
+        if e is not None:
+            return e
+        return self.values(col, [row_id], with_edits=False)
+
+    def cell_edit(self, row_id: int, col_key: int) -> Optional[pa.Array]:
+        d = self.edits.get(col_key)
+        return d.get(row_id) if d else None
+
+    # ---- stato "salvato" (per evidenziare solo le modifiche non salvate)
+    def mark_saved(self):
+        self._saved_edits = {k: dict(v) for k, v in self.edits.items()}
+        self._saved_new = set(int(r) for r in self.rows[self.rows >= self.n_base])
+        self._saved_cols = {c.key: (c.name, c.type, c.nullable) for c in self.columns}
+
+    def is_modified(self, row_id: int, col_key: int) -> bool:
+        cur = self.edits.get(col_key, {}).get(row_id)
+        old = self._saved_edits.get(col_key, {}).get(row_id)
+        return cur is not old
+
+    def is_new_row(self, row_id: int) -> bool:
+        return row_id >= self.n_base and row_id not in self._saved_new
+
+    def is_column_modified(self, col: Column) -> bool:
+        return self._saved_cols.get(col.key) != (col.name, col.type, col.nullable)
+
+    # ---- righe
+    def allocate_row_ids(self, n: int) -> np.ndarray:
+        ids = np.arange(self.next_row_id, self.next_row_id + n, dtype=np.int64)
+        self.next_row_id += n
+        return ids
+
+    def _remove_rows(self, ids) -> RowsChange:
+        ids = np.asarray(ids, dtype=np.int64)
+        dp = np.nonzero(np.isin(self.rows, ids))[0]
+        vp = np.nonzero(np.isin(self.view, ids))[0]
+        ch = RowsChange(self.rows[dp].copy(), dp, vp, self.view[vp].copy())
+        self.rows = np.delete(self.rows, dp)
+        self.view = np.delete(self.view, vp)
+        return ch
+
+    def _restore_rows(self, ch: RowsChange):
+        self.rows = np.insert(self.rows, ch.data_pos - np.arange(len(ch.data_pos)), ch.ids)
+        self.view = np.insert(self.view, ch.view_pos - np.arange(len(ch.view_pos)), ch.view_ids)
+
+    def _insert_rows(self, ids: np.ndarray, anchor: Optional[int], before: bool) -> RowsChange:
+        """Inserisce ids accanto alla riga anchor (row id), sia nei dati che nella vista."""
+        n = len(ids)
+        if anchor is None:
+            dpos, vpos = len(self.rows), len(self.view)
+        else:
+            dhit = np.nonzero(self.rows == anchor)[0]
+            vhit = np.nonzero(self.view == anchor)[0]
+            dpos = (int(dhit[0]) + (0 if before else 1)) if len(dhit) else len(self.rows)
+            vpos = (int(vhit[0]) + (0 if before else 1)) if len(vhit) else len(self.view)
+        self.rows = np.insert(self.rows, dpos, ids)
+        self.view = np.insert(self.view, vpos, ids)
+        return RowsChange(ids.copy(), np.arange(dpos, dpos + n), np.arange(vpos, vpos + n), ids.copy())
+
+    def data_positions(self, ids) -> np.ndarray:
+        """Posizione (0-based) nei dati per ciascun row id."""
+        pos = np.full(self.next_row_id, -1, dtype=np.int64)
+        pos[self.rows] = np.arange(len(self.rows))
+        return pos[np.asarray(ids, dtype=np.int64)]
+
+    # ---- modifiche di valori
+    def set_values(self, col: Column, ids, arr: pa.Array) -> "Change":
+        """Prepara la modifica di più celle di una colonna (non applicata)."""
+        ids = np.asarray(ids, dtype=np.int64)
+        if isinstance(arr, pa.ChunkedArray):
+            arr = arr.combine_chunks()
+        if len(ids) > BULK_THRESHOLD:
+            return ColumnReplace(self, col.key, self._column_with(col, ids, arr))
+        return CellsChange(self, [(int(r), col.key, arr.slice(i, 1)) for i, r in enumerate(ids)])
+
+    def _column_with(self, col: Column, ids: np.ndarray, arr: pa.Array,
+                     new_type: Optional[pa.DataType] = None) -> Column:
+        n = self.next_row_id
+        cur = self.values(col, np.arange(n))
+        idx = np.arange(n, dtype=np.int64)
+        idx[ids] = n + np.arange(len(ids))
+        data = pa.chunked_array([cur, arr], type=col.type).take(pa.array(idx)).combine_chunks()
+        return Column(key=self.new_key(), name=col.name, type=new_type or col.type, nullable=col.nullable,
+                      metadata=col.metadata, data=pa.chunked_array([data]), orig_type=col.orig_type,
+                      origin=col.origin)
+
+    def apply_cell_states(self, states) -> list:
+        inverse = []
+        for rid, ck, arr in states:
+            d = self.edits.setdefault(ck, {})
+            inverse.append((rid, ck, d.get(rid)))
+            if arr is None:
+                d.pop(rid, None)
+                continue
+            col = self.col(ck)
+            if col is not None:
+                if rid < col.n_src:
+                    if self.values(col, [rid], with_edits=False).equals(arr):
+                        d.pop(rid, None)
+                        continue
+                elif arr.null_count == len(arr):
+                    d.pop(rid, None)
+                    continue
+            d[rid] = arr
+        inverse.reverse()
+        return inverse
+
+    # ---- colonne: operazioni
+    def cast_column(self, col: Column, new_type: pa.DataType) -> Column:
+        """Nuova colonna convertita al tipo richiesto (non installata)."""
+        n = self.next_row_id
+        alive = np.zeros(n, dtype=bool)
+        alive[self.rows] = True
+        ids = np.where(alive, np.arange(n), SENTINEL)
+        vals = self.values(col, ids)
+        new = self._cast_values(vals, new_type, alive)
+        if not col.nullable and new.null_count > (n - int(alive.sum())):
+            raise EditorError("La colonna è obbligatoria (NOT NULL) ma la conversione produce valori NULL.")
+        return Column(key=self.new_key(), name=col.name, type=new_type, nullable=col.nullable,
+                      metadata=col.metadata, data=pa.chunked_array([new]), origin=col.origin)
+
+    def _cast_values(self, vals: pa.Array, t: pa.DataType, alive: np.ndarray) -> pa.Array:
+        src = vals
+        if is_string(vals.type) and not is_string(t):
+            src = _normalize_strings(vals, t)
+        try:
+            return pc.cast(src, t, safe=True)
+        except _ARROW_ERRORS as first:
+            # individua i valori problematici blocco per blocco (veloce anche su milioni di righe)
+            errors = []
+            out = []
+            step = 8192
+            for start in range(0, len(src), step):
+                blk = src.slice(start, step)
+                try:
+                    out.append(pc.cast(blk, t, safe=True))
+                    continue
+                except _ARROW_ERRORS:
+                    pass
+                pieces = []
+                for i in range(len(blk)):
+                    one = blk.slice(i, 1)
+                    try:
+                        pieces.append(pc.cast(one, t, safe=True))
+                    except _ARROW_ERRORS:
+                        conv = None
+                        if is_string(vals.type):
+                            try:
+                                conv = parse_value(vals[start + i].as_py(), t)
+                            except ParseError:
+                                conv = None
+                        if conv is None:
+                            if alive[start + i]:
+                                errors.append(start + i)
+                            conv = pa.nulls(1, t)
+                        pieces.append(conv)
+                    if len(errors) >= 10:
+                        break
+                if len(errors) >= 10:
+                    break
+                out.append(pa.concat_arrays(pieces))
+            if errors:
+                pos = self.data_positions(np.array(errors))
+                sample = format_array(vals.take(pa.array(errors)))
+                lines = [f"  riga {p + 1}: «{_short(str(v))}»" for p, v in zip(pos, sample)]
+                raise EditorError(f"Conversione a {t} impossibile: alcuni valori non sono convertibili "
+                                  f"(o perderebbero dati).\n" + "\n".join(lines) +
+                                  ("\n  ..." if len(errors) >= 10 else "")) from None
+            if not out:
+                raise EditorError(f"Conversione a {t} non supportata: {first}") from None
+            return pa.concat_arrays(out)
+
+    # ---- vista: ordinamento e filtri
+    def filter_mask(self, f: Filter, ids: np.ndarray) -> np.ndarray:
+        if f.col_key is None:
+            m = np.zeros(len(ids), dtype=bool)
+            for c in self.columns:
+                m |= self._contains(c, ids, f.text, f.case_sensitive)
+            return ~m if f.op == "not_contains" else m
+        col = self.col(f.col_key)
+        if col is None:
+            return np.ones(len(ids), dtype=bool)
+        vals = self.values(col, ids)
+        if f.op == "is_null":
+            return vals.is_null().to_numpy(zero_copy_only=False)
+        if f.op == "not_null":
+            return vals.is_valid().to_numpy(zero_copy_only=False)
+        if f.op in ("contains", "not_contains"):
+            m = self._contains(col, ids, f.text, f.case_sensitive, vals)
+            return ~m if f.op == "not_contains" else m
+        if is_nested(col.type):
+            raise EditorError("Per le colonne annidate sono disponibili solo «contiene» e «è NULL».")
+        if is_string(col.type):
+            rhs = pa.scalar(f.text, col.type)
+            if not f.case_sensitive:
+                vals, rhs = pc.utf8_lower(vals), pa.scalar(f.text.lower(), col.type)
+        else:
+            try:
+                rhs = parse_value(f.text, col.type)[0]
+            except ParseError as e:
+                raise EditorError(f"Valore del filtro non valido: {e}") from None
+            if not rhs.is_valid:
+                raise EditorError("Per cercare i NULL usa l'operatore «è NULL».")
+        fn = {"=": pc.equal, "!=": pc.not_equal, ">": pc.greater, ">=": pc.greater_equal,
+              "<": pc.less, "<=": pc.less_equal}[f.op]
+        return fn(vals, rhs).fill_null(False).to_numpy(zero_copy_only=False)
+
+    def _contains(self, col: Column, ids, text: str, cs: bool, vals=None) -> np.ndarray:
+        if vals is None:
+            vals = self.values(col, ids)
+        s = string_array(vals)
+        return pc.match_substring(s, text, ignore_case=not cs).fill_null(False).to_numpy(zero_copy_only=False)
+
+    def sort_order(self, col: Column, ids: np.ndarray, descending: bool) -> np.ndarray:
+        if is_nested(col.type):
+            raise EditorError(f"La colonna «{col.name}» ({col.type}) non è ordinabile.")
+        vals = self.values(col, ids)
+        order = "descending" if descending else "ascending"
+        if is_string(col.type):
+            tbl = pa.table({"k": pc.utf8_lower(vals), "v": vals})
+            idx = pc.sort_indices(tbl, sort_keys=[("k", order), ("v", order)], null_placement="at_end")
+        else:
+            idx = pc.array_sort_indices(vals, order=order, null_placement="at_end")
+        return idx.to_numpy()
+
+    def refresh_view(self):
+        ids = self.rows
+        self.filters = [f for f in self.filters if f.col_key is None or self.col(f.col_key)]
+        for f in self.filters:
+            ids = ids[self.filter_mask(f, ids)]
+        if self.sort and self.col(self.sort[0]) is None:
+            self.sort = None
+        if self.sort:
+            ids = ids[self.sort_order(self.col(self.sort[0]), ids, self.sort[1])]
+        self.view = np.array(ids, dtype=np.int64, copy=True)
+
+    def sorted_rows(self) -> np.ndarray:
+        if not self.sort:
+            return self.rows.copy()
+        col = self.col(self.sort[0])
+        return self.rows[self.sort_order(col, self.rows, self.sort[1])]
+
+    # ---- ricerca e sostituzione
+    def find_all(self, text: str, col_keys=None, case_sensitive: bool = False) -> np.ndarray:
+        """Celle che contengono text, in ordine di lettura: array (k, 2) di (posizione vista, colonna)."""
+        hits = []
+        for ci, c in enumerate(self.columns):
+            if col_keys is not None and c.key not in col_keys:
+                continue
+            pos = np.nonzero(self._contains(c, self.view, text, case_sensitive))[0]
+            if len(pos):
+                hits.append(np.column_stack([pos, np.full(len(pos), ci)]))
+        if not hits:
+            return np.zeros((0, 2), dtype=np.int64)
+        h = np.concatenate(hits)
+        return h[np.lexsort((h[:, 1], h[:, 0]))]
+
+    def replace_all(self, find: str, repl: str, col_keys=None, case_sensitive: bool = False):
+        """Sostituzione nelle colonne di testo, righe visibili. Ritorna (Change|None, conteggio)."""
+        changes, count = [], 0
+        for c in self.columns:
+            if not is_string(c.type) or (col_keys is not None and c.key not in col_keys):
+                continue
+            vals = self.values(c, self.view)
+            if case_sensitive:
+                new = pc.replace_substring(vals, find, repl)
+            else:
+                pattern = "(?i)" + re.sub(r"([\\.^$|?*+()\[\]{}/\-])", r"\\\1", find)
+                new = pc.replace_substring_regex(vals, pattern, repl.replace("\\", "\\\\"))
+            changed = pc.not_equal(vals, new).fill_null(False).to_numpy(zero_copy_only=False)
+            pos = np.nonzero(changed)[0]
+            if len(pos):
+                count += len(pos)
+                changes.append(self.set_values(c, self.view[pos], new.take(pa.array(pos))))
+        if not changes:
+            return None, 0
+        return (changes[0] if len(changes) == 1 else Compound(changes)), count
+
+    # ---- statistiche
+    def aggregate(self, col: Column, ids) -> dict:
+        vals = self.values(col, ids)
+        out = {"count": len(vals), "nulls": vals.null_count}
+        t = col.type
+        if is_numeric(t) and len(vals) > vals.null_count:
+            f = vals if pa.types.is_floating(t) else pc.cast(vals, pa.float64(), safe=False)
+            out.update(sum=pc.sum(f).as_py(), mean=pc.mean(f).as_py(),
+                       min=pc.min(vals).as_py(), max=pc.max(vals).as_py())
+        return out
+
+    def profile(self, col: Column) -> dict:
+        vals = self.values(col, self.rows)
+        t = col.type
+        out = {"Righe": len(vals), "NULL": vals.null_count}
+        if is_nested(t) or len(vals) == vals.null_count:
+            return out
+        try:
+            out["Valori distinti"] = pc.count_distinct(vals).as_py()
+        except _ARROW_ERRORS:
+            pass
+        if not is_binary(t) and not pa.types.is_boolean(t):
+            try:
+                mm = pc.min_max(vals)
+                for label, key in (("Minimo", "min"), ("Massimo", "max")):
+                    i = pc.index(vals, mm[key]).as_py()
+                    if i >= 0:
+                        out[label] = format_array(vals.slice(i, 1))[0]
+            except _ARROW_ERRORS:
+                pass
+        if is_numeric(t):
+            f = vals if pa.types.is_floating(t) else pc.cast(vals, pa.float64(), safe=False)
+            out["Media"] = pc.mean(f).as_py()
+            out["Somma"] = pc.sum(f).as_py()
+        try:
+            vc = pc.value_counts(vals)
+            counts = vc.field("counts").to_numpy()
+            top = np.argsort(-counts, kind="stable")[:10]
+            labels = format_array(vc.field("values").take(pa.array(top)))
+            out["_top"] = [(lab, int(counts[i])) for lab, i in zip(labels, top)]
+        except _ARROW_ERRORS:
+            pass
+        return out
+
+    # ---- salvataggio
+    def output_schema(self) -> pa.Schema:
+        md = dict(self.schema_metadata)
+        if self.signature() != self.original_signature:
+            md.pop(b"pandas", None)      # metadati pandas non più coerenti
+        return pa.schema([c.output_field() for c in self.columns], metadata=md or None)
+
+    def _batch(self, ids: np.ndarray, schema: pa.Schema) -> pa.Table:
+        arrays = []
+        for c, f in zip(self.columns, schema):
+            a = self.values(c, ids)
+            if pa.types.is_dictionary(f.type) and not pa.types.is_dictionary(a.type):
+                a = pc.dictionary_encode(a).cast(f.type)
+            arrays.append(a)
+        return pa.Table.from_arrays(arrays, schema=schema)
+
+    def to_table(self) -> pa.Table:
+        if not self.columns:
+            raise EditorError("Il file deve avere almeno una colonna.")
+        return self._batch(self.rows, self.output_schema())
+
+    def validate(self) -> list:
+        problems = []
+        if not self.columns:
+            problems.append("Il file deve avere almeno una colonna.")
+        names = Counter(c.name for c in self.columns)
+        for n, k in names.items():
+            if k > 1:
+                problems.append(f"Nome di colonna duplicato: «{n}».")
+            if not n.strip():
+                problems.append("Esiste una colonna senza nome.")
+        for c in self.columns:
+            if c.nullable:
+                continue
+            vals = self.values(c, self.rows)
+            if vals.null_count:
+                pos = np.nonzero(vals.is_null().to_numpy(zero_copy_only=False))[0][:5]
+                rows = ", ".join(str(p + 1) for p in pos)
+                problems.append(f"La colonna obbligatoria «{c.name}» ha {vals.null_count} valori NULL "
+                                f"(righe {rows}{', ...' if vals.null_count > 5 else ''}).")
+        return problems
+
+    def save(self, path: str, codec: Optional[str] = None, backup: bool = True,
+             progress: Optional[Callable[[int, int], None]] = None) -> FileInfo:
+        problems = self.validate()
+        if problems:
+            raise EditorError("Impossibile salvare:\n• " + "\n• ".join(problems[:20]))
+        info = self.info
+        codec = codec or (info.main_codec if info else "snappy")
+        version = info.format_version if info and info.format_version in ("1.0", "2.4", "2.6") else "2.6"
+        int96 = bool(info and info.int96)
+        rg = info.row_group_rows if info and info.num_row_groups > 1 and info.row_group_rows else 1_048_576
+        path = os.path.abspath(path)
+        tmp = os.path.join(os.path.dirname(path), f".{os.path.basename(path)}.{os.getpid()}.tmp")
+        schema = self.output_schema()
+        n = len(self.rows)
+        steps = max(1, -(-n // rg))
+        try:
+            with pq.ParquetWriter(tmp, schema, compression=codec, version=version,
+                                  use_deprecated_int96_timestamps=int96, write_statistics=True) as w:
+                for i, start in enumerate(range(0, n, rg)):
+                    w.write_table(self._batch(self.rows[start:start + rg], schema), row_group_size=rg)
+                    if progress:
+                        progress(i + 1, steps)
+            with pa.OSFile(tmp, "rb") as fh:
+                written = pq.ParquetFile(fh).metadata.num_rows
+            if written != n:
+                raise EditorError(f"Verifica fallita: scritte {written} righe invece di {n}. "
+                                  "Il file originale non è stato toccato.")
+            if backup and os.path.exists(path):
+                shutil.copy2(path, path + ".bak")
+            try:
+                os.replace(tmp, path)
+            except PermissionError:
+                raise EditorError("Impossibile sostituire il file: probabilmente è aperto in un altro "
+                                  "programma (Excel, Power BI, un altro editor...). Chiudilo e riprova.\n"
+                                  "Il file originale non è stato modificato.") from None
+        except BaseException:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+            raise
+        self.info = inspect(path)
+        self.mark_saved()
+        return self.info
+
+    def export_csv(self, path: str, excel_it: bool = False, ids=None):
+        """CSV della vista corrente. excel_it: separatore ';', virgola decimale, BOM UTF-8."""
+        ids = self.view if ids is None else np.asarray(ids)
+        delim = ";" if excel_it else ","
+        comma_cols = [excel_it and (pa.types.is_floating(c.type) or pa.types.is_decimal(c.type))
+                      for c in self.columns]
+        with open(path, "w", newline="", encoding="utf-8-sig" if excel_it else "utf-8") as fh:
+            w = csv.writer(fh, delimiter=delim)
+            w.writerow([c.name for c in self.columns])
+            for start in range(0, len(ids), 50_000):
+                chunk = ids[start:start + 50_000]
+                cols = []
+                for c, cc in zip(self.columns, comma_cols):
+                    vals = format_array(self.values(c, chunk))
+                    if cc:
+                        vals = [None if v is None else v.replace(".", ",") for v in vals]
+                    cols.append(vals)
+                for row in zip(*cols):
+                    w.writerow(["" if v is None else v for v in row])
+
+
+def _normalize_strings(vals: pa.Array, t: pa.DataType) -> pa.Array:
+    """Rende digeribili al cast vettoriale i formati 'umani' (date italiane, virgola decimale...)."""
+    s = pc.utf8_trim_whitespace(vals.cast(pa.string()))
+    s = pc.if_else(pc.equal(s, ""), pa.scalar(None, pa.string()), s)
+    if pa.types.is_date(t) or pa.types.is_timestamp(t):
+        s = pc.replace_substring_regex(s, r"^(\d)([/.])", r"0\1\2")
+        s = pc.replace_substring_regex(s, r"^(\d\d)[/.](\d)([/.])", r"\1/0\2\3")
+        s = pc.replace_substring_regex(s, r"^(\d\d)[/.](\d\d)[/.](\d{4})", r"\3-\2-\1")
+    elif pa.types.is_floating(t) or pa.types.is_decimal(t):
+        s = pc.replace_substring_regex(s, r"^([-+]?\d*),(\d+)$", r"\1.\2")
+    elif pa.types.is_boolean(t):
+        low = pc.utf8_lower(s)
+        s = pc.replace_substring_regex(low, r"^(sì|si|s|vero|v|yes|y|t|x|on)$", "true")
+        s = pc.replace_substring_regex(s, r"^(no|n|falso|f|off)$", "false")
+    return s
+
+
+# ------------------------------------------------------------------ change
+
+class Change:
+    structural = False      # True: richiede il reset completo della griglia
+
+    def apply(self):
+        raise NotImplementedError
+
+    def revert(self):
+        raise NotImplementedError
+
+
+class CellsChange(Change):
+    def __init__(self, store: DataStore, states: list):
+        self.store, self.states, self.inverse = store, states, None
+
+    def apply(self):
+        self.inverse = self.store.apply_cell_states(self.states)
+
+    def revert(self):
+        self.store.apply_cell_states(self.inverse)
+
+    def cells(self):
+        return [(r, k) for r, k, _ in self.states]
+
+
+class ColumnReplace(Change):
+    structural = True
+
+    def __init__(self, store: DataStore, old_key: int, new: Column):
+        self.store, self.old_key, self.new, self.old = store, old_key, new, None
+
+    def apply(self):
+        i = self.store.col_index(self.old_key)
+        self.old = self.store.columns[i]
+        self.store.columns[i] = self.new
+        self.store._reindex()
+        self._fix_view_state(self.old.key, self.new.key)
+
+    def revert(self):
+        i = self.store.col_index(self.new.key)
+        self.store.columns[i] = self.old
+        self.store._reindex()
+        self._fix_view_state(self.new.key, self.old.key)
+
+    def _fix_view_state(self, a: int, b: int):
+        st = self.store
+        if st.sort and st.sort[0] == a:
+            st.sort = (b, st.sort[1])
+        for f in st.filters:
+            if f.col_key == a:
+                f.col_key = b
+
+
+class ColumnAdd(Change):
+    structural = True
+
+    def __init__(self, store: DataStore, col: Column, pos: int):
+        self.store, self.colobj, self.pos = store, col, pos
+
+    def apply(self):
+        self.store.columns.insert(self.pos, self.colobj)
+        self.store._reindex()
+
+    def revert(self):
+        self.store.columns.pop(self.store.col_index(self.colobj.key))
+        self.store._reindex()
+
+
+class ColumnRemove(Change):
+    structural = True
+
+    def __init__(self, store: DataStore, key: int):
+        self.store, self.key, self.pos, self.colobj = store, key, None, None
+
+    def apply(self):
+        self.pos = self.store.col_index(self.key)
+        self.colobj = self.store.columns.pop(self.pos)
+        self.store._reindex()
+
+    def revert(self):
+        self.store.columns.insert(self.pos, self.colobj)
+        self.store._reindex()
+
+
+class ColumnRename(Change):
+    structural = True
+
+    def __init__(self, store: DataStore, key: int, new_name: str):
+        self.store, self.key = store, key
+        self.new_name = store.check_name(new_name, exclude_key=key)
+        self.old_name = store.col(key).name
+
+    def apply(self):
+        self.store.col(self.key).name = self.new_name
+
+    def revert(self):
+        self.store.col(self.key).name = self.old_name
+
+
+class ColumnMove(Change):
+    structural = True
+
+    def __init__(self, store: DataStore, key: int, new_pos: int):
+        self.store, self.key, self.new_pos, self.old_pos = store, key, new_pos, None
+
+    def apply(self):
+        self.old_pos = self.store.col_index(self.key)
+        c = self.store.columns.pop(self.old_pos)
+        self.store.columns.insert(self.new_pos, c)
+
+    def revert(self):
+        c = self.store.columns.pop(self.store.col_index(self.key))
+        self.store.columns.insert(self.old_pos, c)
+
+
+class RowsInsert(Change):
+    structural = True
+
+    def __init__(self, store: DataStore, ids: np.ndarray, anchor: Optional[int], before: bool = False):
+        self.store, self.ids, self.anchor, self.before, self.change = store, ids, anchor, before, None
+
+    def apply(self):
+        if self.change is None:
+            self.change = self.store._insert_rows(self.ids, self.anchor, self.before)
+        else:
+            self.store._restore_rows(self.change)
+
+    def revert(self):
+        self.store._remove_rows(self.ids)
+
+
+class RowsDelete(Change):
+    structural = True
+
+    def __init__(self, store: DataStore, ids):
+        self.store, self.ids, self.change = store, np.asarray(ids, dtype=np.int64), None
+
+    def apply(self):
+        self.change = self.store._remove_rows(self.ids)
+
+    def revert(self):
+        self.store._restore_rows(self.change)
+
+
+class RowsReorder(Change):
+    structural = True
+
+    def __init__(self, store: DataStore, new_rows: np.ndarray):
+        self.store, self.new_rows, self.old_rows = store, new_rows, None
+
+    def apply(self):
+        self.old_rows = self.store.rows
+        self.store.rows = self.new_rows.copy()
+
+    def revert(self):
+        self.store.rows = self.old_rows
+
+
+class Compound(Change):
+    def __init__(self, changes: list):
+        self.changes = changes
+        self.structural = any(c.structural for c in changes)
+
+    def apply(self):
+        for c in self.changes:
+            c.apply()
+
+    def revert(self):
+        for c in reversed(self.changes):
+            c.revert()
+
+    def cells(self):
+        out = []
+        for c in self.changes:
+            if isinstance(c, CellsChange):
+                out.extend(c.cells())
+        return out
+
+
+def duplicate_rows(store: DataStore, src_ids: np.ndarray) -> Change:
+    ids = store.allocate_row_ids(len(src_ids))
+    changes: list[Change] = [RowsInsert(store, ids, int(src_ids[-1]))]
+    for c in store.columns:
+        changes.append(store.set_values(c, ids, store.values(c, src_ids)))
+    return Compound(changes)

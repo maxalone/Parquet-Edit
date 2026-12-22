@@ -1,0 +1,11 @@
+.venv/
+build/
+dist/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.spec
+*.msix
+*.bak
+ParquetEditor-sorgenti-*.zip
+.env

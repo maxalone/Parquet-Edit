@@ -1,0 +1,78 @@
+"""Autodiagnosi dell'eseguibile: ParquetEditor.exe --selftest
+
+Apre un file di prova, modifica, salva e rilegge usando la stessa interfaccia
+(in modalita' offscreen). Scrive l'esito in %TEMP%\\parquet-editor-selftest.log
+e termina con codice 0 se tutto e' andato bene.
+"""
+import datetime as dt
+import decimal
+import os
+import sys
+import tempfile
+import traceback
+
+
+def run() -> int:
+    # offscreen; se il plugin manca nel pacchetto, ripiega sulla piattaforma nativa
+    os.environ["QT_QPA_PLATFORM"] = "offscreen;windows" if os.name == "nt" else "offscreen"
+    log_path = os.path.join(tempfile.gettempdir(), "parquet-editor-selftest.log")
+    lines = []
+    try:
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+        from PySide6.QtCore import Qt, qVersion
+        from PySide6.QtWidgets import QApplication
+        from . import ui
+
+        _app = QApplication.instance() or QApplication([sys.argv[0]])  # noqa: F841
+        d = tempfile.mkdtemp(prefix="pqedit-")
+        src = os.path.join(d, "prova.parquet")
+        t = pa.table({
+            "id": pa.array([1, 2, 3], pa.int64()),
+            "nome": ["Anna", None, "Luca"],
+            "importo": pa.array([decimal.Decimal("1.50"), None, decimal.Decimal("3.25")], pa.decimal128(10, 2)),
+            "quando": pa.array([1_700_000_000_123_456_789] * 3, pa.timestamp("ns", tz="Europe/Rome")),
+            "giorno": [dt.date(2024, 1, 1)] * 3,
+            "dati": pa.array([{"a": 1}, None, {"a": 3}], pa.struct([("a", pa.int32())])),
+        })
+        pq.write_table(t, src, compression="zstd")
+        ui.MainWindow.SETTINGS = ("ParquetEditorSelftest", "ParquetEditorSelftest")
+        w = ui.MainWindow()
+        w.open_path(src, ask=False)
+        m = w.model
+        assert m.rowCount() == 3, "righe"
+        assert m.data(m.index(0, 3), Qt.ItemDataRole.DisplayRole).endswith("+0100"), "fuso orario"
+        assert m.setData(m.index(1, 1), "Mario"), "modifica testo"
+        assert m.setData(m.index(1, 2), "2,75"), "modifica decimale"
+        assert m.setData(m.index(1, 4), "31/12/2024"), "modifica data"
+        w.view.selectRow(2)
+        w.delete_rows()
+        assert w._save_to(src), "salvataggio"
+        back = pq.read_table(src)
+        assert back.num_rows == 2
+        assert back.column("nome").to_pylist() == ["Anna", "Mario"]
+        assert str(back.column("importo")[1].as_py()) == "2.75"
+        assert back.column("giorno")[1].as_py() == dt.date(2024, 12, 31)
+        assert os.path.exists(src + ".bak"), "backup"
+        # importazione CSV in stile Excel italiano
+        from . import csvimport
+        csv_path = os.path.join(d, "prova.csv")
+        with open(csv_path, "wb") as f:
+            f.write("sep=;\r\nCAP;Importo;Data\r\n00144;1.234,56;31/12/2024\r\n".encode("cp1252"))
+        opts = csvimport.sniff(csv_path)
+        pv = csvimport.preview(csv_path, opts)
+        specs = [csvimport.ColumnSpec(i, n, t) for i, (n, t) in enumerate(zip(pv.names, pv.types))]
+        tbl, _ = csvimport.import_csv(csv_path, opts, pv.names, specs)
+        assert tbl.to_pylist() == [{"CAP": "00144", "Importo": 1234.56, "Data": dt.date(2024, 12, 31)}], "import CSV"
+        lines.append(f"OK - pyarrow {pa.__version__}, Qt {qVersion()}")
+        w.undo.setClean()
+        w.close()
+        w.settings.clear()
+        code = 0
+    except Exception:
+        lines.append("ERRORE\n" + traceback.format_exc())
+        code = 1
+    with open(log_path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    print("\n".join(lines))
+    return code
