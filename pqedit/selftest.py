@@ -65,10 +65,6 @@ def run() -> int:
         specs = [csvimport.ColumnSpec(i, n, t) for i, (n, t) in enumerate(zip(pv.names, pv.types))]
         tbl, _ = csvimport.import_csv(csv_path, opts, pv.names, specs)
         assert tbl.to_pylist() == [{"CAP": "00144", "Importo": 1234.56, "Data": dt.date(2024, 12, 31)}], "import CSV"
-        lines.append(f"OK - pyarrow {pa.__version__}, Qt {qVersion()}")
-        w.undo.setClean()
-        w.close()
-        w.settings.clear()
         # JSONL andata e ritorno
         from . import jsonl
         js = os.path.join(d, "prova.jsonl")
@@ -79,6 +75,9 @@ def run() -> int:
         w.recovery.wait()
         assert not w.recovery.error, w.recovery.error
         w.recovery.clear()
+        w.undo.setClean()
+        w.close()
+        w.settings.clear()
         # stessa finestra in inglese
         from . import i18n
         i18n.set_language("en")
@@ -87,6 +86,7 @@ def run() -> int:
         w.close()
         w.settings.clear()
         i18n.set_language("it")
+        lines.append(f"OK - pyarrow {pa.__version__}, Qt {qVersion()}")
         code = 0
     except Exception:
         lines.append("ERRORE\n" + traceback.format_exc())
