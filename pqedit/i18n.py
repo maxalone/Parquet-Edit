@@ -373,11 +373,6 @@ EN = {
     "decrescente": "descending",
     "crescente": "ascending",
     # ---- file
-    "Apri file Parquet o CSV": "Open a Parquet or CSV file",
-    "File Parquet e CSV (*.parquet *.parq *.pq *.csv *.tsv *.txt);;File Parquet (*.parquet *.parq *.pq);;"
-    "CSV (*.csv *.tsv *.txt);;Tutti i file (*)":
-        "Parquet and CSV files (*.parquet *.parq *.pq *.csv *.tsv *.txt);;Parquet files (*.parquet *.parq *.pq);;"
-        "CSV (*.csv *.tsv *.txt);;All files (*)",
     "Impossibile leggere «{0}» come file Parquet.\n\n{1}": "Cannot read “{0}” as a Parquet file.\n\n{1}",
     "Il file occupa circa {0} in memoria; ne sono disponibili {1}.\nL'apertura potrebbe rallentare molto il PC. Continuare?":
         "The file needs about {0} of memory; {1} is available.\nOpening it could slow the PC down a lot. Continue?",
@@ -388,7 +383,6 @@ EN = {
         "CSV and delimited text (*.csv *.tsv *.txt *.tab);;All files (*)",
     "Impossibile leggere «{0}» come CSV.\n\n{1}": "Cannot read “{0}” as CSV.\n\n{1}",
     "Importazione di {0}…": "Importing {0}…",
-    "Il CSV non contiene righe da importare.": "The CSV has no rows to import.",
     "Importa {0} righe da {1}": "Import {0} rows from {1}",
     "Importate {0} righe e {1} colonne da {2}": "Imported {0} rows and {1} columns from {2}",
     ". Salva (Ctrl+S) per creare il file Parquet": ". Save (Ctrl+S) to create the Parquet file",
@@ -399,7 +393,6 @@ EN = {
     "File Parquet (*.parquet);;Tutti i file (*)": "Parquet files (*.parquet);;All files (*)",
     "Salvataggio di {0}…": "Saving {0}…",
     "Salvato: {0} righe, {1}, compressione {2}": "Saved: {0} rows, {1}, {2} compression",
-    " · copia precedente in .bak": " · previous copy in .bak",
     "Salvare le modifiche a «{0}»?": "Save changes to “{0}”?",
     "CSV standard, virgola, UTF-8 (*.csv)": "Standard CSV, comma, UTF-8 (*.csv)",
     "CSV per Excel italiano, punto e virgola (*.csv)": "CSV for European Excel, semicolon and decimal comma (*.csv)",
@@ -470,7 +463,6 @@ EN = {
     "Filtra per questo valore": "Filter by this value",
     "Escludi questo valore": "Exclude this value",
     # ---- aiuto
-    "Apri (Parquet o CSV) / Salva / Salva con nome": "Open (Parquet or CSV) / Save / Save as",
     "Importa CSV (nuovo file o righe in fondo al file aperto)": "Import CSV (new file or append to the open file)",
     "Doppio clic, F2 o digitare": "Double-click, F2 or type",
     "Modifica la cella (Invio conferma e scende, Esc annulla)": "Edit the cell (Enter confirms and moves down, Esc cancels)",
@@ -511,4 +503,135 @@ EN = {
     "Si è verificato un errore imprevisto:\n{0}\n\nI dati in memoria non sono stati persi: se possibile salva con nome "
     "in un nuovo file.":
         "An unexpected error occurred:\n{0}\n\nThe data in memory has not been lost: if possible, save it as a new file.",
+    # ---- protezione dei file
+    "Il file è cambiato durante la lettura: un altro programma lo sta scrivendo. Riprova.":
+        "The file changed while it was being read: another program is writing it. Try again.",
+    "Il file è stato modificato da un altro programma dopo l'apertura. Non è stato sovrascritto.":
+        "The file was changed by another program after it was opened. It was not overwritten.",
+    "Questa cartella è una tabella {0}: scrivere qui un file può danneggiarla. Scegli un'altra cartella.":
+        "This folder is a {0} table: writing a file here can damage it. Choose another folder.",
+    "Il file fa parte di una tabella {0} ed è aperto in sola lettura. Usa «Modifica una copia».":
+        "The file is part of a {0} table and is open read-only. Use “Edit a copy”.",
+    "<b>Sola lettura.</b> Questo file fa parte di una tabella {0}: modificarlo qui può danneggiarla. Per cambiare i "
+    "dati usa il motore della tabella.":
+        "<b>Read-only.</b> This file is part of a {0} table: editing it here can damage the table. To change the data, "
+        "use the table's own engine.",
+    "Modifica una copia": "Edit a copy",
+    "-copia": "-copy",
+    "Ora modifichi una copia: al salvataggio scegli una cartella fuori dalla tabella.":
+        "You are now editing a copy: when saving, choose a folder outside the table.",
+    "Attenzione: «{0}» è stato modificato da un altro programma.": "Warning: “{0}” was changed by another program.",
+    "«{0}» è stato modificato da un altro programma. Ricaricarlo?": "“{0}” was changed by another program. Reload it?",
+    "«{0}» è stato modificato da un altro programma dopo l'apertura.\n\nSe sovrascrivi, le sue modifiche vengono "
+    "sostituite dalle tue.":
+        "“{0}” was changed by another program after it was opened.\n\nIf you overwrite it, those changes are replaced "
+        "by yours.",
+    " Una copia resta in .external.bak.": " A copy is kept in .external.bak.",
+    " · versione iniziale in .bak": " · starting version in .bak",
+    "Salva con nome…": "Save as…",
+    "Sovrascrivi": "Overwrite",
+    # ---- recupero
+    "&Recupero dopo un'interruzione": "&Recovery after an interruption",
+    "L'app si è chiusa senza salvare le modifiche a «{0}».\nUltima copia: {1}, {2} righe.":
+        "The app closed without saving the changes to “{0}”.\nLast copy: {1}, {2} rows.",
+    "Recupera": "Recover",
+    "Elimina la copia": "Delete the copy",
+    "Recupero di {0}…": "Recovering {0}…",
+    "Modifiche recuperate. Salva per conservarle.": "Changes recovered. Save to keep them.",
+    # ---- colonna chiave
+    "Colonna c&hiave": "&Key column",
+    "Blocca NULL e duplicati nella colonna corrente": "Reject NULLs and duplicates in the current column",
+    "Usa come colonna chiave": "Use as key column",
+    "Non usare più come chiave": "Stop using as key",
+    "Colonna chiave: niente NULL né duplicati": "Key column: no NULLs or duplicates",
+    "Colonna chiave «{0}»: {1}.": "Key column “{0}”: {1}.",
+    "{0} valori NULL (righe {1}{2})": "{0} NULL values (rows {1}{2})",
+    "«{0}» ripetuto {1} volte (righe {2}{3})": "“{0}” repeated {1} times (rows {2}{3})",
+    "... e altri {0} valori ripetuti": "... and {0} more repeated values",
+    "Modifica annullata: «{0}» è la colonna chiave e non ammette NULL o duplicati.\n\n• ":
+        "Change cancelled: “{0}” is the key column and does not allow NULLs or duplicates.\n\n• ",
+    "«{0}» non può essere la chiave:\n\n• ": "“{0}” cannot be the key:\n\n• ",
+    "«{0}» è la colonna chiave: NULL e duplicati verranno rifiutati":
+        "“{0}” is the key column: NULLs and duplicates will be rejected",
+    "«{0}» non è più la colonna chiave": "“{0}” is no longer the key column",
+    "Una struttura o una lista non può essere una chiave.": "A struct or a list cannot be a key.",
+    "La colonna chiave «{0}» ora contiene NULL o duplicati: controllo disattivato.":
+        "Key column “{0}” now contains NULLs or duplicates: the check is off.",
+    # ---- JSONL
+    "Importa &JSONL…": "Import &JSONL…",
+    "Importa JSONL": "Import JSONL",
+    "Importa un file con un oggetto JSON per riga": "Import a file with one JSON object per line",
+    "Esporta vista in J&SONL…": "Export view to J&SONL…",
+    "Esporta vista in JSONL": "Export view to JSONL",
+    "Esporta le righe visibili, un oggetto JSON per riga": "Export the visible rows, one JSON object per line",
+    "Esportazione JSONL…": "Exporting JSONL…",
+    "JSONL (*.jsonl *.ndjson *.json);;Tutti i file (*)": "JSONL (*.jsonl *.ndjson *.json);;All files (*)",
+    "dati.jsonl": "data.jsonl",
+    "Dove vuoi importare «{0}»?": "Where do you want to import “{0}”?",
+    "Importa le altre righe": "Import the other lines",
+    "Il file è in UTF-16: i file JSONL devono essere in UTF-8.": "The file is UTF-16: JSONL files must be UTF-8.",
+    "Il file non contiene righe da importare.": "The file has no rows to import.",
+    "non è un oggetto JSON {...}": "not a JSON object {...}",
+    "  riga {0}: {1}": "  line {0}: {1}",
+    "{0} righe non sono oggetti JSON validi:\n{1}": "{0} lines are not valid JSON objects:\n{1}",
+    "{0} righe non valide saltate.": "{0} invalid lines skipped.",
+    "Colonne con tipi misti o senza un tipo Parquet, importate come testo JSON: {0}.":
+        "Columns with mixed types or no Parquet type, imported as JSON text: {0}.",
+    "Campi senza una colonna corrispondente, ignorati: {0}.": "Fields with no matching column, ignored: {0}.",
+    "Nessun campo del file corrisponde a una colonna aperta.": "No field in the file matches an open column.",
+    "Colonne obbligatorie (NOT NULL) assenti nel file: {0}": "Required columns (NOT NULL) missing from the file: {0}",
+    "riga {0}, «{1}»: valore mancante in colonna obbligatoria": "line {0}, “{1}”: missing value in a required column",
+    "riga {0}, «{1}»: {2}": "line {0}, “{1}”: {2}",
+    "Importazione annullata: alcuni valori non sono convertibili nel tipo della colonna.\n\n• ":
+        "Import cancelled: some values cannot be converted to the column type.\n\n• ",
+    " · {0} valori NaN o infiniti scritti come null": " · {0} NaN or infinite values written as null",
+    # ---- pannello di lettura
+    "Lettura": "Reading",
+    "Pannello di &lettura": "&Reading pane",
+    "Mostra per intero la cella o la riga corrente (F7)": "Show the current cell or row in full (F7)",
+    "Pannello di lettura: cella o riga intera": "Reading pane: cell or whole row",
+    "Cella": "Cell",
+    "Riga intera": "Whole row",
+    "Modifica…": "Edit…",
+    "riga {0}": "row {0}",
+    "… (altri {0} caratteri)": "… ({0} more characters)",
+    "{0} caratteri": "{0} characters",
+    "{0} caratteri · {1} parole · {2} righe": "{0} characters · {1} words · {2} lines",
+    "conversazione · {0} messaggi · {1} caratteri": "conversation · {0} messages · {1} characters",
+    "vettore · {0} valori": "vector · {0} values",
+    "Valori": "Values",
+    "Norma": "Norm",
+    "NULL, NaN o infiniti": "NULL, NaN or infinite",
+    "Primi valori": "First values",
+    # ---- controllo del dataset
+    "Controllo del &dataset…": "Check &dataset…",
+    "Controllo del dataset": "Dataset check",
+    "Controllo del dataset…": "Checking the dataset…",
+    "Controllo del dataset: duplicati, vuoti, lunghezze": "Dataset check: duplicates, empty values, lengths",
+    "Righe duplicate, valori vuoti, lunghezze": "Duplicate rows, empty values, lengths",
+    "Due righe sono duplicate se coincidono in tutte le colonne spuntate. Togli la spunta, per esempio, a un "
+    "identificativo.":
+        "Two rows are duplicates if they match in every checked column. Uncheck an identifier, for example.",
+    "Colonna": "Column",
+    "Testi vuoti": "Empty texts",
+    "Lunghezza (min / mediana / max)": "Length (min / median / max)",
+    "95% entro": "95% within",
+    "Ricalcola duplicati": "Recalculate duplicates",
+    "Mostra righe duplicate": "Show duplicate rows",
+    "Elimina duplicati (tieni la prima)": "Delete duplicates (keep the first)",
+    "Elimina duplicati": "Delete duplicates",
+    "Mostra NULL e vuoti della colonna": "Show NULL and empty in the column",
+    "<b>{0}</b> righe. ": "<b>{0}</b> rows. ",
+    "<b>{0}</b> sono ripetizioni di altre, in {1} gruppi.": "<b>{0}</b> repeat other rows, in {1} groups.",
+    "Nessuna riga duplicata.": "No duplicate rows.",
+    "righe duplicate": "duplicate rows",
+    "NULL o vuoti in «{0}»": "NULL or empty in “{0}”",
+    "{0} righe mostrate: {1}. «Rimuovi filtro» per tornare a tutte.": "{0} rows shown: {1}. “Clear filter” to see all rows.",
+    # ---- apertura
+    "Apri file Parquet, CSV o JSONL": "Open a Parquet, CSV or JSONL file",
+    "Apri (Parquet, CSV, JSONL) / Salva / Salva con nome": "Open (Parquet, CSV, JSONL) / Save / Save as",
+    "Tutti i formati (*.parquet *.parq *.pq *.csv *.tsv *.txt *.jsonl *.ndjson *.json);;File Parquet (*.parquet *.parq "
+    "*.pq);;CSV (*.csv *.tsv *.txt);;JSONL (*.jsonl *.ndjson *.json);;Tutti i file (*)":
+        "All formats (*.parquet *.parq *.pq *.csv *.tsv *.txt *.jsonl *.ndjson *.json);;Parquet files (*.parquet *.parq "
+        "*.pq);;CSV (*.csv *.tsv *.txt);;JSONL (*.jsonl *.ndjson *.json);;All files (*)",
 }

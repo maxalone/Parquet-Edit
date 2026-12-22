@@ -11,16 +11,22 @@ Parquet Edit apre i file Apache Parquet in una griglia e permette di modificarli
 - Filtri, ordinamento, trova e sostituisci, annulla e ripeti
 - Copia e incolla con Excel
 - Importazione CSV con rilevamento di codifica, separatore e formato dei numeri
-- Esportazione CSV
+- Importazione ed esportazione JSONL, esportazione CSV
+- Pannello di lettura per testi lunghi e conversazioni; embedding riassunti
+- Controllo del dataset: righe duplicate, valori vuoti, lunghezze
+- Colonna chiave facoltativa, senza NULL né duplicati
 - Strutture annidate (struct, list, map) modificabili come JSON
-- Salvataggio atomico, con copia .bak del file precedente
+- Salvataggio atomico con copia .bak, avviso se un altro programma cambia il file, recupero dopo un'interruzione
 
-Il file viene caricato interamente in memoria: per file più grandi della RAM serve un altro strumento. Non è adatto a modificare i singoli file di una tabella Delta, Iceberg o Hudi.
+Il file viene caricato interamente in memoria: per file più grandi della RAM serve un altro strumento. I file di tabelle Delta, Iceberg e Hudi si aprono in sola lettura.
 
 Interfaccia in italiano e inglese, scelta in base alla lingua di Windows. Autore: Massimo Camplone - https://tangram.page
 
 ## Parole chiave
-parquet, csv, arrow, data, editor, dataset
+parquet, csv, jsonl, arrow, dataset, editor
+
+## Novità della 1.3.0
+Interfaccia in inglese. JSONL, pannello di lettura, controllo dei duplicati, colonna chiave. Recupero dopo un'interruzione, avviso per le modifiche esterne, sola lettura per le tabelle Delta, Iceberg e Hudi.
 
 ## Categoria
 Strumenti di sviluppo
@@ -39,12 +45,12 @@ Almeno uno, PNG, minimo 1366 x 768. Usare un file di esempio senza dati personal
 - Privacy: https://parquetedit.tangram.page/privacy.html
 - Assistenza: https://github.com/maxalone/Parquet-Edit/issues
 
-## Informativa sulla privacy (già pubblicata sul sito)
+## Informativa sulla privacy (pubblicata sul sito)
 **Parquet Edit - Informativa sulla privacy**
 
 Parquet Edit non raccoglie, non trasmette e non condivide dati personali. I file che apri vengono elaborati soltanto sul tuo computer. L'applicazione non contiene pubblicità, telemetria o sistemi di tracciamento e non richiede un account.
 
-Sul tuo computer vengono conservati: posizione della finestra, elenco dei file recenti, ultima cartella usata, preferenze e, in caso di errore, un registro nella cartella temporanea. Al salvataggio viene creata una copia .bak accanto al file; puoi disattivarla dal menu File.
+Sul tuo computer vengono conservati: posizione della finestra, elenco dei file recenti, ultima cartella usata, preferenze e, in caso di errore, un registro nella cartella temporanea. Mentre ci sono modifiche non salvate, una copia di recupero dei dati resta in una cartella locale del tuo profilo e viene eliminata quando salvi o scarti; puoi disattivarla dal menu File. Al salvataggio viene creata una copia .bak accanto al file; puoi disattivarla dal menu File.
 
 Il link al sito dell'autore si apre nel browser solo se lo selezioni. Microsoft Store può raccogliere dati su installazioni ed errori secondo la propria informativa.
 

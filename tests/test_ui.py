@@ -36,6 +36,7 @@ def win(app, tmp_path, monkeypatch):
     t = t.cast(t.schema.set(0, ui.pa.field("id", ui.pa.int64(), nullable=False)))
     pq.write_table(t, p, compression="zstd")
     monkeypatch.setattr(ui.MainWindow, "SETTINGS", ("ParquetEditorTest", "ParquetEditorTest"))
+    monkeypatch.setattr(ui.MainWindow, "RECOVERY_DIR", str(tmp_path / "rec"))
     w = ui.MainWindow()
     w.settings.clear()
     w.errors = shown

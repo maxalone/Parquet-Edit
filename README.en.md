@@ -2,7 +2,7 @@
 
 [Italiano](README.md)
 
-Desktop editor for Apache Parquet files. It works like a spreadsheet but preserves the file's types, schema and metadata. It also imports CSV files.
+Desktop editor for Apache Parquet files. It works like a spreadsheet but preserves the file's types, schema and metadata. It also imports CSV and JSONL files.
 
 ![Parquet Edit](assets/screenshot-en.png)
 
@@ -34,6 +34,21 @@ The script installs the dependencies, runs the tests, creates `dist\ParquetEdito
 - Saves atomically: it writes a temporary file, checks it, keeps the previous version as `.bak`, then replaces the original.
 - Preserves schema, `NOT NULL` columns, metadata, compression, row group size, dictionary columns and INT96 timestamps.
 
+## Data protection
+
+- Warns if another program rewrote the file while it was open, and never overwrites it without asking.
+- Opens files that belong to Delta, Iceberg or Hudi tables read-only, and refuses to save inside a table folder.
+- Keeps the version from the start of the session as `.bak`.
+- Recovers unsaved changes after a crash. The recovery copy is stored unencrypted in `%LOCALAPPDATA%\ParquetEditor\recovery`, deleted when you save or discard, and can be turned off in the File menu.
+- Optional key column that rejects NULLs and duplicates.
+
+## AI datasets
+
+- Imports and exports JSONL without reinterpreting text values.
+- Reading pane (F7) for long texts and `role`/`content` or `from`/`value` conversations.
+- Shows embeddings as "vector · 1,536 values", with norm and range in the pane.
+- Dataset check (Ctrl+Shift+D): duplicate rows on the columns you choose, empty values, text lengths.
+
 ## Dates and numbers
 
 The interface is Italian when Italian is the first Windows language, English otherwise. You can change it in *View → Lingua / Language*.
@@ -43,9 +58,8 @@ In English, an ambiguous date such as `03/04/2026` is rejected instead of guesse
 ## Limits
 
 - The whole file is loaded into memory. For files larger than your RAM use an engine such as DuckDB.
-- Do not edit individual files of a Delta, Iceberg or Hudi table: the table log would no longer match.
 - One file at a time; partitioned datasets are not supported.
-- Uniqueness is not checked: Parquet has no unique keys.
+- Parquet has no unique keys: the key column is a check made by the editor, not a property of the file.
 
 ## License
 

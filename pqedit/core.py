@@ -20,7 +20,6 @@ import json
 import math
 import os
 import re
-import shutil
 from collections import Counter
 from dataclasses import dataclass
 from typing import Callable, Optional
@@ -30,6 +29,8 @@ import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
+from . import safety
+from .fmt import fmt_int
 from .i18n import tr
 
 SENTINEL = 2 ** 62            # row id fittizio: produce NULL
@@ -76,6 +77,12 @@ def is_numeric(t: pa.DataType) -> bool:
 
 def storage(t: pa.DataType) -> pa.DataType:
     return t.storage_type if isinstance(t, pa.ExtensionType) else t
+
+
+def is_vector_type(t: pa.DataType) -> bool:
+    """Liste di numeri con la virgola: embedding e simili."""
+    t = storage(t)
+    return is_list_like(t) and pa.types.is_floating(t.value_type)
 
 
 def type_label(t: pa.DataType) -> str:
@@ -274,6 +281,25 @@ def _format_nested(arr: pa.Array) -> list:
     except (ValueError, TypeError, *_ARROW_ERRORS):
         return [None if not arr[i].is_valid else str(arr[i]) for i in range(len(arr))]
     return [None if v is None else json.dumps(_jsonable(v, src.type), ensure_ascii=False) for v in values]
+
+
+VECTOR_MIN = 16       # liste piu' corte si leggono bene cosi' come sono
+
+
+def display_array(arr) -> list:
+    """Come format_array, ma i vettori lunghi diventano "vettore · 1.536 valori"."""
+    if isinstance(arr, pa.ChunkedArray):
+        arr = arr.combine_chunks()
+    if not is_vector_type(arr.type):
+        return format_array(arr)
+    if isinstance(arr.type, pa.ExtensionType):
+        arr = arr.storage
+    sizes = pc.list_value_length(arr).to_pylist()
+    short = [i for i, n in enumerate(sizes) if n is not None and n < VECTOR_MIN]
+    out = [None if n is None else tr("vettore · {0} valori", fmt_int(n)) for n in sizes]
+    for i, s in zip(short, format_array(arr.take(pa.array(short, pa.int64())))):
+        out[i] = s
+    return out
 
 
 def edit_text(arr, pretty: bool = False) -> Optional[str]:
@@ -623,6 +649,7 @@ class Filter:
     op: str                     # contains, not_contains, =, !=, >, >=, <, <=, is_null, not_null
     text: str = ""
     case_sensitive: bool = False
+    rows: Optional[np.ndarray] = None       # op "rows": solo questi id di riga
 
 
 FILTER_OPS = [("contains", "contiene"), ("not_contains", "non contiene"), ("=", "="),
@@ -711,6 +738,10 @@ class DataStore:
         self._colmap = {}
         self._reindex()
         self.original_signature = self.signature()
+        self.disk_stamp: Optional[tuple] = None      # file su disco com'era all'apertura o all'ultimo salvataggio
+        self.backed_up: set = set()                  # file di cui questa sessione ha gia' creato il .bak
+        self.read_only: Optional[str] = None         # "Delta", "Iceberg", "Hudi": il file fa parte di una tabella
+        self.key_col: Optional[int] = None           # colonna chiave scelta dall'utente
         self.mark_saved()
 
     # ---- costruzione
@@ -729,6 +760,7 @@ class DataStore:
 
     @classmethod
     def load(cls, path: str, progress: Optional[Callable[[int, int], None]] = None) -> "DataStore":
+        before = safety.stamp(path)
         info = inspect(path)
         with pa.OSFile(path, "rb") as fh:
             pf = pq.ParquetFile(fh)
@@ -739,7 +771,50 @@ class DataStore:
                 if progress:
                     progress(i + 1, n)
             table = pa.concat_tables(parts) if parts else pf.schema_arrow.empty_table()
-        return cls.from_table(table, info)
+        if safety.stamp(path) != before:
+            raise EditorError(tr("Il file è cambiato durante la lettura: un altro programma lo sta scrivendo. Riprova."))
+        st = cls.from_table(table, info)
+        st.disk_stamp = before
+        st.read_only = safety.table_format(path, info.kv_metadata, table.column_names)
+        return st
+
+    def detach(self):
+        """Rende modificabile una copia: toglie i metadati della tabella, che non sarebbero piu' veri."""
+        self.read_only = None
+        self.schema_metadata = {k: v for k, v in self.schema_metadata.items()
+                                if not safety.is_table_key(k.decode("utf-8", "replace"))}
+
+    # ---- colonna chiave
+    def key_column(self) -> Optional[Column]:
+        return self.col(self.key_col) if self.key_col is not None else None
+
+    def key_problems(self, new_rows_may_be_null: bool = True) -> list:
+        """NULL e duplicati nella colonna chiave. Le righe nuove possono restare NULL fino al salvataggio."""
+        col = self.key_column()
+        if col is None:
+            return []
+        out = []
+        vals = self.values(col, self.rows)
+        nulls = vals.is_null().to_numpy(zero_copy_only=False)
+        if new_rows_may_be_null and nulls.any():
+            nulls = nulls & ~((self.rows >= self.n_base) & ~np.isin(self.rows, list(self._saved_new)))
+        if nulls.any():
+            pos = np.nonzero(nulls)[0]
+            out.append(tr("{0} valori NULL (righe {1}{2})", fmt_int(len(pos)),
+                          ", ".join(fmt_int(p + 1) for p in pos[:5]), ", ..." if len(pos) > 5 else ""))
+        enc = pc.dictionary_encode(vals)
+        if len(enc.dictionary) < len(vals) - vals.null_count:
+            codes = enc.indices.fill_null(-1).to_numpy(zero_copy_only=False)
+            count = np.bincount(codes[codes >= 0], minlength=len(enc.dictionary))
+            repeated = np.nonzero(count > 1)[0]
+            labels = format_array(enc.dictionary.take(pa.array(repeated[:5])))
+            for code, label in zip(repeated[:5], labels):
+                pos = np.nonzero(codes == code)[0]
+                out.append(tr("«{0}» ripetuto {1} volte (righe {2}{3})", _short(label), fmt_int(len(pos)),
+                              ", ".join(fmt_int(p + 1) for p in pos[:5]), ", ..." if len(pos) > 5 else ""))
+            if len(repeated) > 5:
+                out.append(tr("... e altri {0} valori ripetuti", fmt_int(len(repeated) - 5)))
+        return out
 
     @classmethod
     def new(cls) -> "DataStore":
@@ -972,9 +1047,13 @@ class DataStore:
 
     # ---- vista: ordinamento e filtri
     def filter_mask(self, f: Filter, ids: np.ndarray) -> np.ndarray:
+        if f.op == "rows":
+            return np.isin(ids, f.rows)
         if f.col_key is None:
             m = np.zeros(len(ids), dtype=bool)
             for c in self.columns:
+                if is_vector_type(c.type):      # nessuno cerca testo dentro un embedding
+                    continue
                 m |= self._contains(c, ids, f.text, f.case_sensitive)
             return ~m if f.op == "not_contains" else m
         col = self.col(f.col_key)
@@ -1045,7 +1124,7 @@ class DataStore:
         """Celle che contengono text, in ordine di lettura: array (k, 2) di (posizione vista, colonna)."""
         hits = []
         for ci, c in enumerate(self.columns):
-            if col_keys is not None and c.key not in col_keys:
+            if (col_keys is not None and c.key not in col_keys) or (col_keys is None and is_vector_type(c.type)):
                 continue
             pos = np.nonzero(self._contains(c, self.view, text, case_sensitive))[0]
             if len(pos):
@@ -1159,13 +1238,39 @@ class DataStore:
                 pos = np.nonzero(vals.is_null().to_numpy(zero_copy_only=False))[0][:5]
                 rows = ", ".join(str(p + 1) for p in pos)
                 problems.append(tr("La colonna obbligatoria «{0}» ha {1} valori NULL (righe {2}{3}).", c.name, vals.null_count, rows, ', ...' if vals.null_count > 5 else ''))
+        for p in self.key_problems(new_rows_may_be_null=False):
+            problems.append(tr("Colonna chiave «{0}»: {1}.", self.key_column().name, p))
         return problems
 
-    def save(self, path: str, codec: Optional[str] = None, backup: bool = True,
+    def changed_on_disk(self, path: Optional[str] = None) -> bool:
+        """Vero se il file aperto e' stato riscritto da un altro programma. Un file sparito non conta."""
+        if self.info is None or self.disk_stamp is None or (path and not safety.same_path(path, self.info.path)):
+            return False
+        now = safety.stamp(self.info.path)
+        return now is not None and now != self.disk_stamp
+
+    def _backup(self, path: str, external: bool):
+        """.bak = file com'era all'inizio della sessione: i salvataggi successivi non lo toccano."""
+        name = os.path.normcase(os.path.realpath(path))
+        if external:
+            safety.copy_atomic(path, path + ".external.bak")
+        elif name not in self.backed_up:
+            safety.copy_atomic(path, path + ".bak")
+        self.backed_up.add(name)
+
+    def save(self, path: str, codec: Optional[str] = None, backup: bool = True, overwrite_external: bool = False,
              progress: Optional[Callable[[int, int], None]] = None) -> FileInfo:
         problems = self.validate()
         if problems:
             raise EditorError(tr("Impossibile salvare:\n• ") + "\n• ".join(problems[:20]))
+        kind = safety.table_format(path)
+        if kind or self.read_only:
+            raise EditorError(tr("Questa cartella è una tabella {0}: scrivere qui un file può danneggiarla. Scegli "
+                                 "un'altra cartella.", kind or self.read_only))
+        changed = EditorError(tr("Il file è stato modificato da un altro programma dopo l'apertura. Non è stato "
+                                 "sovrascritto."))
+        if self.changed_on_disk(path) and not overwrite_external:
+            raise changed
         info = self.info
         codec = codec or (info.main_codec if info else "snappy")
         version = info.format_version if info and info.format_version in ("1.0", "2.4", "2.6") else "2.6"
@@ -1188,8 +1293,11 @@ class DataStore:
             if written != n:
                 raise EditorError(tr("Verifica fallita: scritte {0} righe invece di {1}. Il file originale non è stato "
                                      "toccato.", written, n))
+            external = self.changed_on_disk(path)       # ricontrolla: la scrittura puo' durare a lungo
+            if external and not overwrite_external:
+                raise changed
             if backup and os.path.exists(path):
-                shutil.copy2(path, path + ".bak")
+                self._backup(path, external)
             try:
                 os.replace(tmp, path)
             except PermissionError:
@@ -1203,6 +1311,7 @@ class DataStore:
                 pass
             raise
         self.info = inspect(path)
+        self.disk_stamp = safety.stamp(path)
         self.mark_saved()
         return self.info
 
@@ -1293,6 +1402,8 @@ class ColumnReplace(Change):
 
     def _fix_view_state(self, a: int, b: int):
         st = self.store
+        if st.key_col == a:
+            st.key_col = b
         if st.sort and st.sort[0] == a:
             st.sort = (b, st.sort[1])
         for f in st.filters:
@@ -1430,5 +1541,15 @@ def duplicate_rows(store: DataStore, src_ids: np.ndarray) -> Change:
     ids = store.allocate_row_ids(len(src_ids))
     changes: list[Change] = [RowsInsert(store, ids, int(src_ids[-1]))]
     for c in store.columns:
-        changes.append(store.set_values(c, ids, store.values(c, src_ids)))
+        if c.key != store.key_col:          # una chiave copiata sarebbe un duplicato: resta da compilare
+            changes.append(store.set_values(c, ids, store.values(c, src_ids)))
     return Compound(changes)
+
+
+def touches(change: Change, key: int) -> bool:
+    """Vero se la modifica scrive valori nella colonna indicata."""
+    if isinstance(change, Compound):
+        return any(touches(c, key) for c in change.changes)
+    if isinstance(change, CellsChange):
+        return any(k == key for _, k, _ in change.states)
+    return isinstance(change, ColumnReplace) and key in (change.old_key, change.new.key)

@@ -37,6 +37,7 @@ def run() -> int:
         })
         pq.write_table(t, src, compression="zstd")
         ui.MainWindow.SETTINGS = ("ParquetEditorSelftest", "ParquetEditorSelftest")
+        ui.MainWindow.RECOVERY_DIR = os.path.join(d, "recovery")
         w = ui.MainWindow()
         w.open_path(src, ask=False)
         m = w.model
@@ -68,6 +69,16 @@ def run() -> int:
         w.undo.setClean()
         w.close()
         w.settings.clear()
+        # JSONL andata e ritorno
+        from . import jsonl
+        js = os.path.join(d, "prova.jsonl")
+        assert jsonl.export(w.store, js).rows == 2, "export JSONL"
+        assert jsonl.import_new(js)[0].column("nome").to_pylist() == ["Anna", "Mario"], "import JSONL"
+        # copia di recupero
+        w.recovery.snapshot(w.store, src, None)
+        w.recovery.wait()
+        assert not w.recovery.error, w.recovery.error
+        w.recovery.clear()
         # stessa finestra in inglese
         from . import i18n
         i18n.set_language("en")

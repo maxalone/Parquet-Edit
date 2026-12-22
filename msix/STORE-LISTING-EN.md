@@ -11,19 +11,22 @@ Parquet Edit opens Apache Parquet files in a grid and lets you edit them while p
 - Filters, sorting, find and replace, undo and redo
 - Copy and paste with Excel
 - CSV import with detection of encoding, separator, number and date formats
-- CSV export
+- JSONL import and export, CSV export
+- Reading pane for long texts and conversations; summarized embeddings
+- Dataset check: duplicate rows, empty values, lengths
+- Optional key column with no NULLs or duplicates
 - Nested structures (struct, list, map) editable as JSON
-- Atomic saving, with a .bak copy of the previous file
+- Atomic saving with a .bak copy, a warning if another program changes the file, recovery after a crash
 
-The whole file is loaded into memory: files larger than your RAM need a different tool. It is not suitable for editing individual files of a Delta, Iceberg or Hudi table.
+The whole file is loaded into memory: files larger than your RAM need a different tool. Files of Delta, Iceberg and Hudi tables open read-only.
 
 Interface in English and Italian, chosen from the Windows language. Author: Massimo Camplone - https://tangram.page
 
 ## Search terms
-parquet, csv, arrow, data, editor, dataset
+parquet, csv, jsonl, arrow, dataset, editor
 
 ## What's new in 1.3.0
-English interface. Ambiguous dates such as 03/04/2026 are never guessed: choose the order or type them as 2026-04-03.
+English interface. JSONL, reading pane, duplicate check, key column. Crash recovery, external change warning, read-only mode for Delta, Iceberg and Hudi tables. Ambiguous dates such as 03/04/2026 are never guessed: choose the order or type them as 2026-04-03.
 
 ## Links
 - Website: https://parquetedit.tangram.page/en/

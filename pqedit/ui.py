@@ -8,6 +8,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import traceback
 from collections import OrderedDict, Counter
 from typing import Optional
@@ -15,7 +16,7 @@ from typing import Optional
 import numpy as np
 import pyarrow as pa
 
-from PySide6.QtCore import (QAbstractTableModel, QEvent, QEventLoop, QLibraryInfo, QLocale, QModelIndex,
+from PySide6.QtCore import (QAbstractTableModel, QDateTime, QEvent, QEventLoop, QLibraryInfo, QLocale, QModelIndex,
                             QObject, QPoint, QSettings, QTranslator,
                             QThread, QTimer, Qt, Signal, QItemSelectionModel, QItemSelection, QRectF)
 from PySide6.QtGui import (QAction, QActionGroup, QBrush, QColor, QFont, QFontDatabase, QGuiApplication,
@@ -29,11 +30,15 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QGridLayout, QRa
                                QTextBrowser, QToolBar, QToolButton, QToolTip, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from . import core, csvimport, i18n
+from . import core, csvimport, i18n, jsonl
 from .core import Filter, FILTER_OPS
+from .extras import QualityDialog, ReadingPanel
+from .fmt import _local, fmt_bytes, fmt_int, fmt_num
 from .i18n import tr
+from .recovery import Recovery
 
 CSV_EXT = (".csv", ".tsv", ".txt", ".tab")
+AUTOSAVE_MS = 30_000
 
 APP_NAME = "Parquet Edit"
 APP_VERSION = "1.3.0"
@@ -71,38 +76,6 @@ TYPE_CHOICES = [
 
 
 # ------------------------------------------------------------------ utilità
-
-def _local(s: str) -> str:
-    """Da 1,234.5 al formato della lingua in uso."""
-    return s if i18n.language() == "en" else s.replace(",", "§").replace(".", ",").replace("§", ".")
-
-
-def fmt_int(n: int) -> str:
-    return _local(f"{n:,}")
-
-
-def fmt_num(x) -> str:
-    if x is None:
-        return "—"
-    try:
-        f = float(x)
-    except (TypeError, ValueError):
-        return str(x)
-    if f != f or f in (float("inf"), float("-inf")):
-        return str(f)
-    if f.is_integer() and abs(f) < 1e15:
-        return fmt_int(int(f))
-    s = f"{f:,.6g}" if abs(f) >= 1e15 or abs(f) < 1e-4 else f"{f:,.4f}".rstrip("0").rstrip(".")
-    return _local(s)
-
-
-def fmt_bytes(n: int) -> str:
-    for unit in ("byte", "KB", "MB", "GB", "TB"):
-        if n < 1024 or unit == "TB":
-            return f"{n:.0f} {tr(unit)}" if unit == "byte" else _local(f"{n:.1f} {unit}")
-        n /= 1024
-    return str(n)
-
 
 def icon_pixmap(size: int) -> QPixmap:
     pm = QPixmap(size, size)
@@ -202,8 +175,32 @@ class ParquetModel(QAbstractTableModel):
     def _snap(self):
         self.last_names = [c.name for c in self.store.columns] if self.store else []
 
-    def push(self, change: core.Change, text: str):
+    def refusal(self, change: core.Change) -> Optional[str]:
+        """Motivo per cui la modifica non e' ammessa, o None."""
+        st = self.store
+        if st.read_only:
+            return tr("Il file fa parte di una tabella {0} ed è aperto in sola lettura. Usa «Modifica una copia».",
+                      st.read_only)
+        key = st.key_column()
+        if key is None or not core.touches(change, key.key):
+            return None
+        change.apply()
+        try:
+            problems = st.key_problems()
+        finally:
+            change.revert()
+        if not problems:
+            return None
+        return tr("Modifica annullata: «{0}» è la colonna chiave e non ammette NULL o duplicati.\n\n• ", key.name) \
+            + "\n• ".join(problems)
+
+    def push(self, change: core.Change, text: str) -> bool:
+        why = self.refusal(change)
+        if why:
+            self.errorOccurred.emit(why)
+            return False
         self.undo.push(ChangeCommand(self, change, text))
+        return True
 
     def after_change(self, change: core.Change):
         if change.structural:
@@ -228,7 +225,7 @@ class ParquetModel(QAbstractTableModel):
         v = self._cache.get(key)
         if v is None:
             ids = self.store.view[page * PAGE:(page + 1) * PAGE]
-            v = core.format_array(self.store.values(col, ids, with_edits=False))
+            v = core.display_array(self.store.values(col, ids, with_edits=False))
             self._cache[key] = v
             if len(self._cache) > MAX_PAGES:
                 self._cache.popitem(last=False)
@@ -236,13 +233,20 @@ class ParquetModel(QAbstractTableModel):
             self._cache.move_to_end(key)
         return v
 
-    def text(self, row: int, colidx: int) -> Optional[str]:
+    def shown(self, row: int, colidx: int) -> Optional[str]:
+        """Testo della griglia: come text(), ma i vettori lunghi sono riassunti."""
         col = self.store.columns[colidx]
-        rid = int(self.store.view[row])
-        e = self.store.cell_edit(rid, col.key)
+        e = self.store.cell_edit(int(self.store.view[row]), col.key)
         if e is not None:
-            return core.format_array(e)[0]
+            return core.display_array(e)[0]
         return self._page(col, row // PAGE)[row % PAGE]
+
+    def text(self, row: int, colidx: int) -> Optional[str]:
+        """Valore completo della cella."""
+        col = self.store.columns[colidx]
+        if core.is_vector_type(col.type):
+            return core.format_array(self.store.cell(int(self.store.view[row]), col))[0]
+        return self.shown(row, colidx)
 
     def row_id(self, row: int) -> int:
         return int(self.store.view[row])
@@ -269,7 +273,7 @@ class ParquetModel(QAbstractTableModel):
             return None
         r, c = index.row(), index.column()
         if role == R.DisplayRole:
-            v = self.text(r, c)
+            v = self.shown(r, c)
             if v is None:
                 return "NULL"
             if len(v) > 300:
@@ -279,16 +283,16 @@ class ParquetModel(QAbstractTableModel):
             v = self.text(r, c)
             return "" if v is None else v
         if role == R.ToolTipRole:
-            v = self.text(r, c)
+            v = self.shown(r, c)
             if v is None:
                 return tr("NULL (nessun valore)")
             if len(v) < 60 and "\n" not in v:
                 return None
             return html.escape(v[:3000] + ("…" if len(v) > 3000 else "")).replace("\n", "<br>")
         if role == R.ForegroundRole:
-            return NULL_BRUSH if self.text(r, c) is None else None
+            return NULL_BRUSH if self.shown(r, c) is None else None
         if role == R.FontRole:
-            return self._italic if self.text(r, c) is None else None
+            return self._italic if self.shown(r, c) is None else None
         if role == R.BackgroundRole:
             rid = self.row_id(r)
             if self.store.is_new_row(rid):           # riga nuova: tutta verde, anche se compilata
@@ -311,11 +315,13 @@ class ParquetModel(QAbstractTableModel):
                 return None
             col = self.store.columns[section]
             if role == R.DisplayRole:
-                return col.name + ("  ●" if self.store.is_column_modified(col) else "")
+                return ("🔑 " if col.key == self.store.key_col else "") + col.name + ("  ●" if self.store.is_column_modified(col) else "")
             if role == R.ToolTipRole:
                 lines = [f"<b>{html.escape(col.name)}</b>",
                          tr("Tipo: <code>{0}</code> — {1}", html.escape(str(col.output_field().type)), core.type_label(col.type)),
                          tr("Obbligatoria (NOT NULL)") if not col.nullable else tr("Ammette NULL")]
+                if col.key == self.store.key_col:
+                    lines.append(tr("Colonna chiave: niente NULL né duplicati"))
                 if col.origin is None:
                     lines.append(tr("<i>Colonna nuova</i>"))
                 if self.store.is_column_modified(col):
@@ -338,7 +344,8 @@ class ParquetModel(QAbstractTableModel):
     def flags(self, index):
         if not index.isValid():
             return Qt.ItemFlag.NoItemFlags
-        return Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsEditable
+        base = Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled
+        return base if self.store.read_only else base | Qt.ItemFlag.ItemIsEditable
 
     def try_set(self, index: QModelIndex, text: str) -> Optional[str]:
         """Applica il testo digitato. Ritorna un messaggio d'errore o None."""
@@ -350,8 +357,11 @@ class ParquetModel(QAbstractTableModel):
             arr = core.parse_value(text, col.type, col.nullable)
         except core.ParseError as e:
             return str(e)
-        self.push(core.CellsChange(self.store, [(self.row_id(index.row()), col.key, arr)]),
-                  tr("Modifica «{0}»", col.name))
+        change = core.CellsChange(self.store, [(self.row_id(index.row()), col.key, arr)])
+        why = self.refusal(change)
+        if why:
+            return why
+        self.undo.push(ChangeCommand(self, change, tr("Modifica «{0}»", col.name)))
         return None
 
     def setData(self, index, value, role=R.EditRole):
@@ -1083,9 +1093,14 @@ class _Task(QObject):
 
 class MainWindow(QMainWindow):
     SETTINGS = ("ParquetEditor", "ParquetEditor")
+    RECOVERY_DIR: Optional[str] = None          # None = cartella dati dell'utente
 
     def __init__(self):
         super().__init__()
+        self.recovery = Recovery(self.RECOVERY_DIR)
+        self._snap_state = None         # ultimo stato gia' copiato
+        self._snap_after = 0.0          # non prima di questo istante
+        self._seen_stamp = None         # modifica esterna gia' segnalata
         self.settings = QSettings(*self.SETTINGS)
         self.path: Optional[str] = None
         self.codec: Optional[str] = None
@@ -1147,6 +1162,19 @@ class MainWindow(QMainWindow):
         lay = QVBoxLayout(central)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
+        self.banner = QWidget()
+        blay = QHBoxLayout(self.banner)
+        blay.setContentsMargins(10, 6, 10, 6)
+        self.banner_text = QLabel()
+        self.banner_text.setWordWrap(True)
+        self.banner_button = QPushButton(tr("Modifica una copia"))
+        self.banner_button.clicked.connect(self.edit_copy)
+        blay.addWidget(self.banner_text, 1)
+        blay.addWidget(self.banner_button)
+        self.banner.setObjectName("banner")
+        self.banner.setStyleSheet("#banner { background: #fff1cc; } #banner QLabel { color: #3d2f00; }")
+        self.banner.hide()
+        lay.addWidget(self.banner)
         lay.addWidget(self.filterbar)
         lay.addWidget(self.view)
         self.setCentralWidget(central)
@@ -1160,6 +1188,24 @@ class MainWindow(QMainWindow):
         self._sel_timer.timeout.connect(self.update_selection_stats)
         self.view.selectionModel().selectionChanged.connect(lambda *_: self._sel_timer.start())
 
+        self.panel = ReadingPanel(self)
+        self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self.panel)
+        self.panel.hide()
+        self.panel.editRequested.connect(lambda: self.edit_in_dialog(self.view.currentIndex()))
+        self._panel_timer = QTimer(self)
+        self._panel_timer.setSingleShot(True)
+        self._panel_timer.setInterval(60)
+        self._panel_timer.timeout.connect(self.update_panel)
+        self.view.selectionModel().currentChanged.connect(lambda *_: self._panel_timer.start())
+        self.model.contentChanged.connect(self._panel_timer.start)
+        self.model.modelReset.connect(self._panel_timer.start)
+        self.panel.scope.currentIndexChanged.connect(self.update_panel)
+        self.panel.visibilityChanged.connect(lambda _: self._panel_timer.start())
+        self._autosave = QTimer(self)
+        self._autosave.setInterval(AUTOSAVE_MS)
+        self._autosave.timeout.connect(self.autosave)
+        self._autosave.start()
+
         self.find_dialog = FindDialog(self)
         self._build_actions()
         self._build_menus()
@@ -1170,6 +1216,9 @@ class MainWindow(QMainWindow):
             self.restoreGeometry(geo)
         else:
             self.resize(1200, 760)
+        state = self.settings.value("state")
+        if state is not None:
+            self.restoreState(state)
 
     # ---------------------------------------------------------- azioni
     def _act(self, text, slot, shortcut=None, tip=None, icon=None, on_view=False, checkable=False):
@@ -1198,6 +1247,21 @@ class MainWindow(QMainWindow):
         self.a_save = self._act(tr("&Salva"), self.save, "Ctrl+S", tr("Salva (con copia .bak dell'originale)"), ("DocumentSave", SP.SP_DialogSaveButton))
         self.a_save_as = self._act(tr("Salva &con nome…"), self.save_as, "Ctrl+Shift+S", tr("Salva in un altro file"))
         self.a_export = self._act(tr("&Esporta vista in CSV…"), self.export_csv, None, tr("Esporta righe visibili in CSV"))
+        self.a_import_jsonl = self._act(tr("Importa &JSONL…"), self.import_jsonl_dialog, None,
+                                        tr("Importa un file con un oggetto JSON per riga"))
+        self.a_export_jsonl = self._act(tr("Esporta vista in J&SONL…"), self.export_jsonl, None,
+                                        tr("Esporta le righe visibili, un oggetto JSON per riga"))
+        self.a_quality = self._act(tr("Controllo del &dataset…"), self.show_quality, "Ctrl+Shift+D",
+                                   tr("Righe duplicate, valori vuoti, lunghezze"))
+        self.a_key_col = self._act(tr("Colonna c&hiave"), lambda: self.toggle_key(None), None,
+                                   tr("Blocca NULL e duplicati nella colonna corrente"))
+        self.a_panel = self.panel.toggleViewAction()
+        self.a_panel.setText(tr("Pannello di &lettura"))
+        self.a_panel.setShortcut(QKeySequence("F7"))
+        self.a_panel.setToolTip(tr("Mostra per intero la cella o la riga corrente (F7)"))
+        self.a_panel.setIcon(theme_icon(self, "FormatJustifyLeft", SP.SP_FileDialogDetailedView))
+        self.a_recovery = self._act(tr("&Recupero dopo un'interruzione"), self._toggle_recovery, checkable=True)
+        self.a_recovery.setChecked(self.settings.value("recovery", True, type=bool))
         self.a_info = self._act(tr("&Informazioni sul file…"), self.show_info, "Ctrl+I", tr("Schema, compressione, metadati"), ("DialogInformation", SP.SP_FileDialogInfoView))
         self.a_quit = self._act(tr("E&sci"), self.close, "Ctrl+Q")
         self.a_undo = self.undo.createUndoAction(self, tr("&Annulla"))
@@ -1270,7 +1334,7 @@ class MainWindow(QMainWindow):
     def _build_menus(self):
         mb = self.menuBar()
         m = mb.addMenu("&File")
-        for a in (self.a_new, self.a_open, self.a_import):
+        for a in (self.a_new, self.a_open, self.a_import, self.a_import_jsonl):
             m.addAction(a)
         self.recent_menu = m.addMenu(tr("File &recenti"))
         self.recent_menu.aboutToShow.connect(self._fill_recent)
@@ -1281,8 +1345,12 @@ class MainWindow(QMainWindow):
         for a in self.codec_group.actions():
             cm.addAction(a)
         m.addAction(self.a_backup)
+        m.addAction(self.a_recovery)
         m.addSeparator()
         m.addAction(self.a_export)
+        m.addAction(self.a_export_jsonl)
+        m.addSeparator()
+        m.addAction(self.a_quality)
         m.addAction(self.a_info)
         m.addSeparator()
         m.addAction(self.a_quit)
@@ -1296,10 +1364,12 @@ class MainWindow(QMainWindow):
         for a in (self.a_ins_below, self.a_ins_above, self.a_dup, self.a_del_rows, None, self.a_sort_perm):
             m.addSeparator() if a is None else m.addAction(a)
         m = mb.addMenu(tr("&Colonne"))
-        for a in (self.a_add_col, self.a_ren_col, self.a_cast_col, self.a_del_col, None, self.a_prof_col,
-                  self.a_autosize):
+        for a in (self.a_add_col, self.a_ren_col, self.a_cast_col, self.a_del_col, None, self.a_key_col,
+                  self.a_prof_col, self.a_autosize):
             m.addSeparator() if a is None else m.addAction(a)
         m = mb.addMenu(tr("&Vista"))
+        m.addAction(self.a_panel)
+        m.addSeparator()
         m.addAction(self.a_focus_filter)
         m.addAction(self.a_reset_view)
         m.addSeparator()
@@ -1324,19 +1394,24 @@ class MainWindow(QMainWindow):
         self.undo.redoTextChanged.connect(lambda t: tb_redo.setToolTip(tr("Ripeti: {0} (Ctrl+Y)", t) if t else tr("Ripeti (Ctrl+Y)")))
         tb_redo.setEnabled(False)
         for a in (self.a_open, self.a_save, None, tb_undo, tb_redo, None, self.a_ins_below,
-                  self.a_dup, self.a_del_rows, self.a_add_col, None, self.a_find, self.a_info):
+                  self.a_dup, self.a_del_rows, self.a_add_col, None, self.a_find, self.a_panel, self.a_info):
             tb.addSeparator() if a is None else tb.addAction(a)
         self.addToolBar(tb)
 
     def set_enabled_state(self):
         has = self.model.store is not None
-        for a in (self.a_save, self.a_save_as, self.a_export, self.a_info, self.a_copy, self.a_copy_h,
+        for a in (self.a_save, self.a_save_as, self.a_export, self.a_export_jsonl, self.a_quality, self.a_key_col, self.a_info, self.a_copy, self.a_copy_h,
                   self.a_paste, self.a_null, self.a_edit_dlg, self.a_find, self.a_find_next, self.a_find_prev,
                   self.a_goto, self.a_ins_below, self.a_ins_above, self.a_dup, self.a_del_rows,
                   self.a_sort_perm, self.a_add_col, self.a_ren_col, self.a_cast_col, self.a_del_col,
                   self.a_prof_col, self.a_autosize, self.a_focus_filter, self.a_reset_view):
             a.setEnabled(has)
         self.filterbar.setEnabled(has)
+        kind = self.store.read_only if has else None
+        self.banner.setVisible(bool(kind))
+        if kind:
+            self.banner_text.setText(tr("<b>Sola lettura.</b> Questo file fa parte di una tabella {0}: modificarlo qui può "
+                                        "danneggiarla. Per cambiare i dati usa il motore della tabella.", kind))
 
     # ---------------------------------------------------------- stato/titolo
     @property
@@ -1481,15 +1556,19 @@ class MainWindow(QMainWindow):
 
     def open_dialog(self):
         start = self.settings.value("last_dir", os.path.expanduser("~"))
-        path, _ = QFileDialog.getOpenFileName(self, tr("Apri file Parquet o CSV"), start,
-                                              tr("File Parquet e CSV (*.parquet *.parq *.pq *.csv *.tsv *.txt);;File Parquet (*.parquet "
-                                                 "*.parq *.pq);;CSV (*.csv *.tsv *.txt);;Tutti i file (*)"))
+        path, _ = QFileDialog.getOpenFileName(self, tr("Apri file Parquet, CSV o JSONL"), start,
+                                              tr("Tutti i formati (*.parquet *.parq *.pq *.csv *.tsv *.txt *.jsonl *.ndjson *.json);;"
+                                                 "File Parquet (*.parquet *.parq *.pq);;CSV (*.csv *.tsv *.txt);;"
+                                                 "JSONL (*.jsonl *.ndjson *.json);;Tutti i file (*)"))
         if path:
             self.open_path(path)
 
     def open_path(self, path: str, ask: bool = True):
         if os.path.splitext(path)[1].lower() in CSV_EXT:
             self.import_csv(path)
+            return
+        if os.path.splitext(path)[1].lower() in jsonl.EXTENSIONS:
+            self.import_jsonl(path)
             return
         if ask and not self.maybe_save():
             return
@@ -1511,9 +1590,13 @@ class MainWindow(QMainWindow):
                                   lambda p: core.DataStore.load(path, p))
         if ok:
             self.set_store(store, path)
+            if self._restore_key():
+                return
             self.status(tr("Aperto: {0} righe, {1} colonne, {2}", fmt_int(info.num_rows), info.num_columns, fmt_bytes(info.file_size)))
 
     def set_store(self, store, path):
+        self.recovery.clear()
+        self._snap_state = self._seen_stamp = None
         self.path = path
         self.suggested_path = None
         self.force_dirty = False
@@ -1565,35 +1648,303 @@ class MainWindow(QMainWindow):
         table, report = res
         self.settings.setValue("last_dir", os.path.dirname(path))
         if append:
-            st, n = self.store, table.num_rows
-            if n == 0:
-                self.status(tr("Il CSV non contiene righe da importare."))
+            if not self._append_rows([(k, table.column(i)) for i, k in enumerate(keys)], table.num_rows, name):
                 return
-            ids = st.allocate_row_ids(n)
-            changes = [core.RowsInsert(st, ids, None)]
-            for i, key in enumerate(keys):
-                changes.append(st.set_values(st.col(key), ids, table.column(i)))
-            self.model.push(core.Compound(changes), tr("Importa {0} righe da {1}", fmt_int(n), name))
-            first = self.model.rowCount() - n
-            self.view.setCurrentIndex(self.model.index(first, 0))
-            self.view.selectionModel().select(
-                QItemSelection(self.model.index(first, 0),
-                               self.model.index(first + n - 1, self.model.columnCount() - 1)),
-                QItemSelectionModel.SelectionFlag.ClearAndSelect)
-            self.view.scrollTo(self.model.index(first, 0), QAbstractItemView.ScrollHint.PositionAtTop)
         else:
-            self.set_store(core.DataStore.from_table(table), None)
-            self.suggested_path = os.path.splitext(path)[0] + ".parquet"
-            self.force_dirty = True
-            self.update_title()
+            self._new_from_table(table, path)
         msg = tr("Importate {0} righe e {1} colonne da {2}", fmt_int(report.rows), len(specs), name)
+        self._import_done(msg, append, report.notes())
+
+    def _append_rows(self, columns: list, n: int, name: str) -> bool:
+        """Aggiunge n righe in fondo: columns = [(chiave colonna, valori)]."""
+        st = self.store
+        if n == 0:
+            self.status(tr("Il file non contiene righe da importare."))
+            return False
+        ids = st.allocate_row_ids(n)
+        changes = [core.RowsInsert(st, ids, None)]
+        for key, values in columns:
+            changes.append(st.set_values(st.col(key), ids, values))
+        if not self.model.push(core.Compound(changes), tr("Importa {0} righe da {1}", fmt_int(n), name)):
+            return False
+        first = self.model.rowCount() - n
+        self.view.setCurrentIndex(self.model.index(first, 0))
+        self.view.selectionModel().select(
+            QItemSelection(self.model.index(first, 0),
+                           self.model.index(first + n - 1, self.model.columnCount() - 1)),
+            QItemSelectionModel.SelectionFlag.ClearAndSelect)
+        self.view.scrollTo(self.model.index(first, 0), QAbstractItemView.ScrollHint.PositionAtTop)
+        return True
+
+    def _new_from_table(self, table, path: str):
+        self.set_store(core.DataStore.from_table(table), None)
+        self.suggested_path = os.path.splitext(path)[0] + ".parquet"
+        self.force_dirty = True
+        self.update_title()
+
+    def _import_done(self, msg: str, append: bool, notes: list):
         if not append:
             msg += tr(". Salva (Ctrl+S) per creare il file Parquet")
-        notes = report.notes()
         if notes:
             QMessageBox.information(self, APP_NAME, msg + ".\n\n" + "\n".join(notes))
         else:
             self.status(msg + ".", ms=10000)
+
+    # ---------------------------------------------------------- JSONL
+    def import_jsonl_dialog(self):
+        start = self.settings.value("last_dir", os.path.expanduser("~"))
+        path, _ = QFileDialog.getOpenFileName(self, tr("Importa JSONL"), start,
+                                              tr("JSONL (*.jsonl *.ndjson *.json);;Tutti i file (*)"))
+        if path:
+            self.import_jsonl(path)
+
+    def _ask(self, text: str, buttons: list, icon=QMessageBox.Icon.Question) -> int:
+        """Domanda con pulsanti propri piu' Annulla; ritorna l'indice scelto o -1."""
+        box = QMessageBox(icon, APP_NAME, text, parent=self)
+        made = [box.addButton(b, QMessageBox.ButtonRole.ActionRole) for b in buttons]
+        box.setEscapeButton(box.addButton(QMessageBox.StandardButton.Cancel))
+        box.setDefaultButton(made[0])
+        box.exec()
+        return made.index(box.clickedButton()) if box.clickedButton() in made else -1
+
+    def import_jsonl(self, path: str):
+        name, append = os.path.basename(path), False
+        if self.store is not None and not self.store.read_only:
+            choice = self._ask(tr("Dove vuoi importare «{0}»?", name),
+                               [tr("Nuovo file"), tr("Aggiungi le righe in fondo al file aperto")])
+            if choice < 0:
+                return
+            append = choice == 1
+        if not append and not self.maybe_save():
+            return
+        store, skip = self.store, False
+        while True:
+            invalid = []
+
+            def work(p):
+                try:
+                    return jsonl.import_into(path, store, skip, p) if append else jsonl.import_new(path, skip, p)
+                except jsonl.InvalidLines as e:
+                    invalid.append(str(e))
+                    return None
+            ok, res = self.run_task(tr("Importazione di {0}…", name), work)
+            if not ok:
+                return
+            if not invalid:
+                break
+            if self._ask(invalid[0], [tr("Importa le altre righe")], QMessageBox.Icon.Warning) < 0:
+                return
+            skip = True
+        data, report = res
+        self.settings.setValue("last_dir", os.path.dirname(path))
+        if append:
+            if not self._append_rows(list(data.items()), report.rows, name):
+                return
+        else:
+            self._new_from_table(data, path)
+        cols = len(data) if append else data.num_columns
+        self._import_done(tr("Importate {0} righe e {1} colonne da {2}", fmt_int(report.rows), cols, name),
+                          append, report.notes())
+
+    def export_jsonl(self):
+        if self.store is None:
+            return
+        base = os.path.splitext(self.path)[0] + ".jsonl" if self.path else tr("dati.jsonl")
+        path, _ = QFileDialog.getSaveFileName(self, tr("Esporta vista in JSONL"), base, "JSONL (*.jsonl)")
+        if not path:
+            return
+        if not os.path.splitext(path)[1]:
+            path += ".jsonl"
+        store = self.store
+        ok, rep = self.run_task(tr("Esportazione JSONL…"), lambda p: jsonl.export(store, path, p))
+        if ok:
+            msg = tr("Esportate {0} righe in {1}", fmt_int(rep.rows), os.path.basename(path))
+            if rep.not_finite:
+                msg += tr(" · {0} valori NaN o infiniti scritti come null", fmt_int(rep.not_finite))
+            self.status(msg)
+
+    # ---------------------------------------------------------- dataset, chiave, lettura
+    def show_quality(self):
+        if self.store is None:
+            return
+        dlg = QualityDialog(self, self.store, self.run_task)
+        dlg.showRows.connect(self.show_only)
+        dlg.deleteRows.connect(self._delete_duplicates)
+        if dlg.refresh():
+            dlg.exec()
+
+    def show_only(self, ids, what: str):
+        st = self.store
+        st.filters = [Filter(None, "rows", rows=np.asarray(ids))]
+        st.refresh_view()
+        self._saved_pos = None
+        self.model.full_reset()
+        if self.model.rowCount():
+            self.view.setCurrentIndex(self.model.index(0, 0))
+        self.status(tr("{0} righe mostrate: {1}. «Rimuovi filtro» per tornare a tutte.", fmt_int(len(st.view)), what), ms=10000)
+
+    def _delete_duplicates(self, ids):
+        if self.model.push(core.RowsDelete(self.store, np.asarray(ids).copy()), tr("Elimina duplicati")):
+            self.status(tr("Eliminate {0} righe (Ctrl+Z per annullare)", fmt_int(len(ids))))
+
+    def _key_names(self) -> dict:
+        try:
+            return dict(json.loads(self.settings.value("keys", "{}")))
+        except (TypeError, ValueError):
+            return {}
+
+    def _remember_key(self):
+        """La scelta resta nelle preferenze, non nel file Parquet."""
+        if not self.path:
+            return
+        names, col = self._key_names(), self.store.key_column()
+        names.pop(self.path, None)
+        if col is not None:
+            names[self.path] = col.name
+        self.settings.setValue("keys", json.dumps(dict(list(names.items())[-100:])))
+
+    def _restore_key(self) -> bool:
+        """Riattiva la chiave scelta in passato; vero se ha gia' scritto un avviso nella barra di stato."""
+        name = self._key_names().get(self.path)
+        col = next((c for c in self.store.columns if c.name == name), None) if name else None
+        if col is None:
+            return False
+        self.store.key_col = col.key
+        if self.store.key_problems():
+            self.store.key_col = None
+            self.status(tr("La colonna chiave «{0}» ora contiene NULL o duplicati: controllo disattivato.", name),
+                        error=True, ms=15000)
+            return True
+        self.model.headerDataChanged.emit(Qt.Orientation.Horizontal, 0, self.model.columnCount() - 1)
+        return False
+
+    def toggle_key(self, ci):
+        ci = self._col_index(ci)
+        if ci is None:
+            return
+        st, col = self.store, self.store.columns[ci]
+        old = st.key_col
+        if old == col.key:
+            st.key_col = None
+            self.status(tr("«{0}» non è più la colonna chiave", col.name))
+        else:
+            if core.is_nested(core.storage(col.type)):
+                self.show_error(tr("Una struttura o una lista non può essere una chiave."))
+                return
+            st.key_col = col.key
+            QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+            try:
+                problems = st.key_problems(new_rows_may_be_null=False)
+            finally:
+                QApplication.restoreOverrideCursor()
+            if problems:
+                st.key_col = old
+                self.show_error(tr("«{0}» non può essere la chiave:\n\n• ", col.name) + "\n• ".join(problems))
+                return
+            self.status(tr("«{0}» è la colonna chiave: NULL e duplicati verranno rifiutati", col.name))
+        self._remember_key()
+        self.model.headerDataChanged.emit(Qt.Orientation.Horizontal, 0, self.model.columnCount() - 1)
+
+    def update_panel(self, *_):
+        if self.panel.isVisible():
+            cur = self.view.currentIndex()
+            self.panel.show_cell(self.store, cur.row(), cur.column())
+
+    # ---------------------------------------------------------- tabelle e modifiche esterne
+    def edit_copy(self):
+        st = self.store
+        if st is None or not st.read_only:
+            return
+        name = os.path.splitext(os.path.basename(self.path))[0]
+        self.suggested_path = os.path.join(os.path.expanduser("~"), name + tr("-copia") + ".parquet")
+        self.path = None
+        self.force_dirty = True
+        st.detach()
+        self.set_enabled_state()
+        self.update_title()
+        self.update_panel()
+        self.status(tr("Ora modifichi una copia: al salvataggio scegli una cartella fuori dalla tabella."), ms=10000)
+
+    def changeEvent(self, e):
+        super().changeEvent(e)
+        if e.type() == QEvent.Type.ActivationChange and self.isActiveWindow() and hasattr(self, "find_dialog"):
+            QTimer.singleShot(0, self.check_external)
+
+    def check_external(self):
+        """Tornando sulla finestra: se il file e' stato riscritto da altri, lo dice subito."""
+        st = self.store
+        if self._busy or st is None or not self.path or QApplication.activeModalWidget() or not st.changed_on_disk():
+            return
+        now = os.stat(self.path).st_mtime_ns
+        if now == self._seen_stamp:
+            return
+        self._seen_stamp = now
+        if self.is_dirty():
+            self.status(tr("Attenzione: «{0}» è stato modificato da un altro programma.", os.path.basename(self.path)),
+                        error=True, ms=30000)
+        elif QMessageBox.question(self, APP_NAME, tr("«{0}» è stato modificato da un altro programma. Ricaricarlo?",
+                                                     os.path.basename(self.path))) == QMessageBox.StandardButton.Yes:
+            self.open_path(self.path, ask=False)
+
+    # ---------------------------------------------------------- recupero
+    def is_dirty(self) -> bool:
+        return self.store is not None and (self.force_dirty or not self.undo.isClean())
+
+    def _toggle_recovery(self, on):
+        self.settings.setValue("recovery", bool(on))
+        if not on:
+            self.recovery.clear()
+            self._snap_state = None
+
+    def autosave(self):
+        """Copia di recupero, solo se c'e' qualcosa di nuovo e non si sta scrivendo in una cella."""
+        if not self.is_dirty():
+            self.recovery.clear()
+            self._snap_state = None
+            return
+        state = (self.model.version, self.undo.index(), self.store.key_col)
+        if (not self.a_recovery.isChecked() or self._busy or self.recovery.busy() or state == self._snap_state
+                or time.monotonic() < self._snap_after or QApplication.activeModalWidget()
+                or self.view.state() == QAbstractItemView.State.EditingState):
+            return
+        start = time.monotonic()
+        try:
+            self.recovery.snapshot(self.store, self.path, self.suggested_path)
+        except Exception as e:      # noqa: BLE001 - es. disco pieno: si riprova al giro successivo
+            self.recovery.error = str(e)
+            return
+        self._snap_state = state
+        # con tabelle enormi la copia rallenta: piu' e' lenta, piu' rara diventa
+        self._snap_after = time.monotonic() + 100 * (time.monotonic() - start)
+
+    def offer_recovery(self):
+        orphans = self.recovery.orphans()
+        for i, o in enumerate(orphans):
+            path = o.meta.get("path") or o.meta.get("suggested")
+            name = os.path.basename(path) if path else tr("Senza titolo")
+            when = QDateTime.fromSecsSinceEpoch(int(o.meta.get("time", 0)))
+            choice = self._ask(tr("L'app si è chiusa senza salvare le modifiche a «{0}».\nUltima copia: {1}, {2} righe.",
+                                  name, QLocale(i18n.language()).toString(when, QLocale.FormatType.ShortFormat),
+                                  fmt_int(o.meta.get("rows", 0))),
+                               [tr("Recupera"), tr("Elimina la copia")], QMessageBox.Icon.Warning)
+            if choice == 1:
+                self.recovery.discard(o)
+            elif choice == 0:
+                ok, store = self.run_task(tr("Recupero di {0}…", name), lambda p, o=o: self.recovery.load(o, p))
+                if not ok:
+                    o.lock.unlock()
+                    continue
+                self.set_store(store, o.meta["path"] if store.info else None)
+                self.recovery.adopt(o)
+                self.suggested_path = None if store.info else path
+                self.force_dirty = True
+                self.update_title()
+                self.status(tr("Modifiche recuperate. Salva per conservarle."), ms=15000)
+                for other in orphans[i + 1:]:       # restano per il prossimo avvio
+                    other.lock.unlock()
+                return
+            else:
+                o.lock.unlock()
 
     def _fill_recent(self):
         self.recent_menu.clear()
@@ -1626,7 +1977,8 @@ class MainWindow(QMainWindow):
         if not os.path.splitext(path)[1]:
             path += ".parquet"
         if self._save_to(path):
-            self.path = path
+            self.path = self.store.info.path       # puo' differire se si e' scelto un altro nome strada facendo
+            self._remember_key()
             self.settings.setValue("last_dir", os.path.dirname(path))
             self.update_title()
             return True
@@ -1637,21 +1989,34 @@ class MainWindow(QMainWindow):
             self.filterbar.value.setFocus()     # il cambio di focus conferma la cella in modifica
             self.view.setFocus()
         store, codec, backup = self.store, self.codec, self.a_backup.isChecked()
+        force = False
+        if store.changed_on_disk(path):
+            choice = self._ask(tr("«{0}» è stato modificato da un altro programma dopo l'apertura.\n\nSe sovrascrivi, "
+                                  "le sue modifiche vengono sostituite dalle tue.", os.path.basename(path))
+                               + (tr(" Una copia resta in .external.bak.") if backup else ""),
+                               [tr("Salva con nome…"), tr("Sovrascrivi")], QMessageBox.Icon.Warning)
+            if choice == 0:
+                return self.save_as()
+            if choice < 0:
+                return False
+            force = True
         ok, info = self.run_task(tr("Salvataggio di {0}…", os.path.basename(path)),
-                                 lambda p: store.save(path, codec=codec, backup=backup, progress=p))
+                                 lambda p: store.save(path, codec=codec, backup=backup, overwrite_external=force, progress=p))
         if not ok:
             return False
+        self.recovery.clear()
+        self._snap_state = None
         self.undo.setClean()
         self.force_dirty = False
         self.suggested_path = None
         self.model.headerDataChanged.emit(Qt.Orientation.Horizontal, 0, max(0, self.model.columnCount() - 1))
         self.model.headerDataChanged.emit(Qt.Orientation.Vertical, 0, max(0, self.model.rowCount() - 1))
         self.view.viewport().update()
-        self.status(tr("Salvato: {0} righe, {1}, compressione {2}", fmt_int(info.num_rows), fmt_bytes(info.file_size), info.main_codec) + (tr(" · copia precedente in .bak") if backup else ""))
+        self.status(tr("Salvato: {0} righe, {1}, compressione {2}", fmt_int(info.num_rows), fmt_bytes(info.file_size), info.main_codec) + (tr(" · versione iniziale in .bak") if backup else ""))
         return True
 
     def maybe_save(self) -> bool:
-        if self.store is None or (self.undo.isClean() and not self.force_dirty):
+        if not self.is_dirty():
             return True
         name = os.path.basename(self.path) if self.path else tr("Senza titolo")
         r = QMessageBox.question(self, APP_NAME, tr("Salvare le modifiche a «{0}»?", name),
@@ -1799,7 +2164,8 @@ class MainWindow(QMainWindow):
                     self.show_error(tr("«{0}»: {1}", col.name, err[0][1]))
                     return
                 changes.append(st.set_values(col, st.view[pos], pa.repeat(arr[0], len(pos))))
-            self.model.push(core.Compound(changes), tr("Incolla"))
+            if not self.model.push(core.Compound(changes), tr("Incolla")):
+                return
             return
         r0 = min((x[0] for x in rngs), default=cur.row())
         c0 = min((x[2] for x in rngs), default=cur.column())
@@ -1840,7 +2206,8 @@ class MainWindow(QMainWindow):
         all_ids = np.concatenate([ids, new_ids])
         for col, arr in parsed:
             changes.append(st.set_values(col, all_ids, arr))
-        self.model.push(core.Compound(changes), tr("Incolla"))
+        if not self.model.push(core.Compound(changes), tr("Incolla")):
+            return
         sel = QItemSelection(self.model.index(r0, c0), self.model.index(r0 + len(grid) - 1, c0 + ncols - 1))
         self.view.selectionModel().select(sel, QItemSelectionModel.SelectionFlag.ClearAndSelect)
         self.status(tr("Incollate {0} celle", fmt_int(len(grid) * ncols)))
@@ -1859,7 +2226,8 @@ class MainWindow(QMainWindow):
         if blocked:
             self.status(tr("Colonne obbligatorie (NOT NULL) non svuotate: {0}", ', '.join(blocked)), error=True)
         if changes:
-            self.model.push(core.Compound(changes), tr("Imposta NULL"))
+            if not self.model.push(core.Compound(changes), tr("Imposta NULL")):
+                return
 
     def edit_in_dialog(self, index: QModelIndex):
         if self.store is None or not index.isValid():
@@ -1868,7 +2236,8 @@ class MainWindow(QMainWindow):
         rid = self.model.row_id(index.row())
         dlg = CellDialog(self, col, self.model.text(index.row(), index.column()))
         if dlg.exec() == QDialog.DialogCode.Accepted and dlg.result_arr is not None:
-            self.model.push(core.CellsChange(self.store, [(rid, col.key, dlg.result_arr)]), tr("Modifica «{0}»", col.name))
+            if not self.model.push(core.CellsChange(self.store, [(rid, col.key, dlg.result_arr)]), tr("Modifica «{0}»", col.name)):
+                return
 
     # ---------------------------------------------------------- righe
     def insert_rows(self, before: bool):
@@ -1883,7 +2252,8 @@ class MainWindow(QMainWindow):
         else:
             anchor_pos, anchor = -1, None
         ids = st.allocate_row_ids(n)
-        self.model.push(core.RowsInsert(st, ids, anchor, before), tr("Inserisci righe"))
+        if not self.model.push(core.RowsInsert(st, ids, anchor, before), tr("Inserisci righe")):
+            return
         first = anchor_pos if before else anchor_pos + 1
         col = max(self.view.currentIndex().column(), 0)
         self.view.setCurrentIndex(self.model.index(max(first, 0), col))
@@ -1896,7 +2266,8 @@ class MainWindow(QMainWindow):
         rows = self.selected_rows()
         if st is None or not len(rows):
             return
-        self.model.push(core.duplicate_rows(st, st.view[rows]), tr("Duplica {0} righe", len(rows)))
+        if not self.model.push(core.duplicate_rows(st, st.view[rows]), tr("Duplica {0} righe", len(rows))):
+            return
         self.status(tr("Duplicate {0} righe", fmt_int(len(rows))))
 
     def delete_rows(self):
@@ -1905,7 +2276,8 @@ class MainWindow(QMainWindow):
         if st is None or not len(rows):
             return
         cur = self.view.currentIndex()
-        self.model.push(core.RowsDelete(st, st.view[rows].copy()), tr("Elimina {0} righe", len(rows)))
+        if not self.model.push(core.RowsDelete(st, st.view[rows].copy()), tr("Elimina {0} righe", len(rows))):
+            return
         if self.model.rowCount():
             self.view.setCurrentIndex(self.model.index(min(int(rows.min()), self.model.rowCount() - 1), max(cur.column(), 0)))
         self.status(tr("Eliminate {0} righe (Ctrl+Z per annullare)", fmt_int(len(rows))))
@@ -1917,7 +2289,8 @@ class MainWindow(QMainWindow):
         if not st.sort:
             self.status(tr("Nessun ordinamento attivo: clicca un'intestazione di colonna per ordinare."), error=True)
             return
-        self.model.push(core.RowsReorder(st, st.sorted_rows()), tr("Applica ordinamento"))
+        if not self.model.push(core.RowsReorder(st, st.sorted_rows()), tr("Applica ordinamento")):
+            return
         self.status(tr("Le righe verranno salvate nell'ordine visualizzato."))
 
     def goto_row(self):
@@ -1951,7 +2324,8 @@ class MainWindow(QMainWindow):
         changes = [core.ColumnAdd(st, col, pos)]
         if default is not None and len(st.rows):
             changes.append(st.set_values(col, st.rows, pa.repeat(default[0], len(st.rows))))
-        self.model.push(core.Compound(changes), tr("Aggiungi colonna «{0}»", name))
+        if not self.model.push(core.Compound(changes), tr("Aggiungi colonna «{0}»", name)):
+            return
         self.view.setCurrentIndex(self.model.index(max(self.view.currentIndex().row(), 0), pos))
 
     def rename_column(self, ci):
@@ -1968,7 +2342,8 @@ class MainWindow(QMainWindow):
             self.show_error(str(e))
             return
         self._widths[name.strip()] = self.view.horizontalHeader().sectionSize(ci)
-        self.model.push(ch, tr("Rinomina «{0}»", col.name))
+        if not self.model.push(ch, tr("Rinomina «{0}»", col.name)):
+            return
 
     def cast_column(self, ci):
         ci = self._col_index(ci)
@@ -2004,7 +2379,8 @@ class MainWindow(QMainWindow):
             self.show_error(str(e))
             return
         QApplication.restoreOverrideCursor()
-        self.model.push(core.ColumnReplace(self.store, col.key, new), tr("Cambia tipo «{0}» in {1}", col.name, t))
+        if not self.model.push(core.ColumnReplace(self.store, col.key, new), tr("Cambia tipo «{0}» in {1}", col.name, t)):
+            return
         self.status(tr("«{0}» ora è {1}", col.name, t))
 
     def delete_column(self, ci):
@@ -2015,7 +2391,8 @@ class MainWindow(QMainWindow):
         if len(self.store.columns) == 1:
             self.show_error(tr("Un file Parquet deve avere almeno una colonna."))
             return
-        self.model.push(core.ColumnRemove(self.store, col.key), tr("Elimina colonna «{0}»", col.name))
+        if not self.model.push(core.ColumnRemove(self.store, col.key), tr("Elimina colonna «{0}»", col.name)):
+            return
         self.status(tr("Colonna «{0}» eliminata (Ctrl+Z per annullare)", col.name))
 
     def move_column(self, ci, delta):
@@ -2023,7 +2400,8 @@ class MainWindow(QMainWindow):
         if not 0 <= ci + delta < n:
             return
         col = self.store.columns[ci]
-        self.model.push(core.ColumnMove(self.store, col.key, ci + delta), tr("Sposta «{0}»", col.name))
+        if not self.model.push(core.ColumnMove(self.store, col.key, ci + delta), tr("Sposta «{0}»", col.name)):
+            return
 
     def on_section_moved(self, logical, old_visual, new_visual):
         hh = self.view.horizontalHeader()
@@ -2032,7 +2410,8 @@ class MainWindow(QMainWindow):
         hh.blockSignals(False)
         if self.store is not None and logical < len(self.store.columns):
             col = self.store.columns[logical]
-            self.model.push(core.ColumnMove(self.store, col.key, new_visual), tr("Sposta «{0}»", col.name))
+            if not self.model.push(core.ColumnMove(self.store, col.key, new_visual), tr("Sposta «{0}»", col.name)):
+                return
 
     def profile_column(self, ci):
         ci = self._col_index(ci)
@@ -2205,7 +2584,8 @@ class MainWindow(QMainWindow):
         if ch is None:
             self.find_dialog.status.setText(tr("Nessuna occorrenza nelle colonne di testo"))
             return
-        self.model.push(ch, tr("Sostituisci «{0}»", text))
+        if not self.model.push(ch, tr("Sostituisci «{0}»", text)):
+            return
         self.find_dialog.status.setText(tr("Sostituite {0} celle (Ctrl+Z per annullare)", fmt_int(n)))
 
     # ---------------------------------------------------------- menu contestuali
@@ -2233,6 +2613,8 @@ class MainWindow(QMainWindow):
             m.addSeparator()
             m.addAction(tr("Seleziona colonna"), lambda: self.view.selectColumn(ci))
             m.addAction(tr("Profilo colonna…"), lambda: self.profile_column(ci))
+            m.addAction(tr("Non usare più come chiave") if col.key == self.store.key_col else tr("Usa come colonna chiave"),
+                        lambda: self.toggle_key(ci))
         else:
             m.addAction(self.a_add_col)
         m.addAction(self.a_autosize)
@@ -2267,7 +2649,7 @@ class MainWindow(QMainWindow):
 
     # ---------------------------------------------------------- aiuto
     def show_shortcuts(self):
-        rows = [("Ctrl+O / Ctrl+S / Ctrl+Shift+S", tr("Apri (Parquet o CSV) / Salva / Salva con nome")),
+        rows = [("Ctrl+O / Ctrl+S / Ctrl+Shift+S", tr("Apri (Parquet, CSV, JSONL) / Salva / Salva con nome")),
                 ("Ctrl+Shift+O", tr("Importa CSV (nuovo file o righe in fondo al file aperto)")),
                 (tr("Doppio clic, F2 o digitare"), tr("Modifica la cella (Invio conferma e scende, Esc annulla)")),
                 ("Ctrl+E", tr("Modifica in finestra (testi lunghi, JSON)")),
@@ -2283,6 +2665,8 @@ class MainWindow(QMainWindow):
                 ("Ctrl+L / Ctrl+Shift+L", tr("Filtro / rimuovi filtro e ordinamento")),
                 ("Ctrl+F, F3, Shift+F3", tr("Trova e sostituisci, successivo, precedente")),
                 ("Ctrl+G", tr("Vai alla riga")),
+                ("F7", tr("Pannello di lettura: cella o riga intera")),
+                ("Ctrl+Shift+D", tr("Controllo del dataset: duplicati, vuoti, lunghezze")),
                 ("Ctrl+P", tr("Profilo della colonna")),
                 ("Ctrl+I", tr("Informazioni sul file (schema, compressione, metadati)")),
                 (tr("Ctrl+Spazio / Maiusc+Spazio"), tr("Seleziona colonna / riga"))]
@@ -2317,7 +2701,10 @@ class MainWindow(QMainWindow):
         if self._busy or not self.maybe_save():
             e.ignore()
             return
+        self._autosave.stop()
+        self.recovery.clear()
         self.settings.setValue("geometry", self.saveGeometry())
+        self.settings.setValue("state", self.saveState())
         self.find_dialog.close()
         e.accept()
 
@@ -2368,6 +2755,10 @@ def main(argv=None):
     sys.excepthook = _excepthook
     win = MainWindow()
     win.show()
-    if len(argv) > 1 and os.path.isfile(argv[1]):
-        QTimer.singleShot(0, lambda: win.open_path(argv[1], ask=False))
+
+    def start():
+        win.offer_recovery()
+        if len(argv) > 1 and os.path.isfile(argv[1]):
+            win.open_path(argv[1])
+    QTimer.singleShot(0, start)
     return app.exec()

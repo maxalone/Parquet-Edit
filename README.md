@@ -2,7 +2,7 @@
 
 [English](README.en.md)
 
-Editor desktop per file Apache Parquet: si apre e si usa come un foglio di calcolo, ma rispetta tipi, schema e metadati del file. Importa anche file CSV.
+Editor desktop per file Apache Parquet: si apre e si usa come un foglio di calcolo, ma rispetta tipi, schema e metadati del file. Importa anche file CSV e JSONL.
 
 ![Parquet Edit](assets/screenshot.png)
 
@@ -70,6 +70,23 @@ Durante l'importazione ogni valore viene verificato. Se uno non è convertibile,
 Le righe con meno campi vengono completate con celle vuote. I campi in più compaiono come colonne aggiuntive nell'anteprima; se vanno oltre il campione vengono ignorati, e il riepilogo lo segnala.
 
 Prestazioni: 1 milione di righe con virgola decimale e date italiane si importano in un paio di secondi.
+
+## Protezione dei dati
+
+- **Modifiche esterne.** Se un altro programma riscrive il file mentre è aperto, l'editor avvisa e non lo sovrascrive senza conferma. Se si sceglie di sovrascrivere, la versione dell'altro programma resta in `nome.parquet.external.bak`.
+- **Tabelle Delta, Iceberg e Hudi.** I loro file si aprono in sola lettura, perché modificarli può danneggiare la tabella. *Modifica una copia* permette di lavorarci fuori dalla tabella. L'editor rifiuta anche di salvare un file dentro la cartella di una tabella. Il riconoscimento si basa sulle cartelle (`_delta_log`, `.hoodie`, `metadata/*.metadata.json`) e sui metadati del file.
+- **Copia `.bak`.** Contiene il file com'era all'apertura: i salvataggi successivi della stessa sessione non la toccano.
+- **Recupero dopo un'interruzione.** Ogni 30 secondi, se ci sono modifiche nuove, ne viene scritta una copia in `%LOCALAPPDATA%\ParquetEditor\recovery`. Se l'app si chiude in modo anomalo, al riavvio propone di recuperarle. La copia viene eliminata quando si salva o si scartano le modifiche. Contiene i dati in chiaro: si disattiva dal menu File. La cronologia di Annulla non viene recuperata.
+- **Colonna chiave.** *Colonne → Colonna chiave* fa rifiutare NULL e duplicati in quella colonna. Le righe nuove possono restare senza chiave fino al salvataggio. Parquet non prevede chiavi: la scelta è ricordata nelle preferenze, non nel file.
+
+## Dataset per l'AI
+
+![Pannello di lettura con una conversazione](assets/screenshot-dataset.png)
+
+- **JSONL.** Importa ed esporta file con un oggetto JSON per riga; legge anche un `.json` con un array di oggetti. I testi restano testi, anche se sembrano date o numeri. Le colonne che mescolano tipi diversi diventano testo JSON, e il riepilogo le elenca. In esportazione decimali esatti, date e binari diventano testo; NaN e infinito diventano `null`.
+- **Pannello di lettura (F7).** Mostra per intero la cella o tutta la riga. Le conversazioni `role`/`content` e `from`/`value` sono divise per messaggio.
+- **Embedding.** Le liste di almeno 16 numeri con la virgola compaiono come «vettore · 1.536 valori»; il pannello ne mostra norma, minimo, massimo e media. Il contenuto resta completo in copia, modifica ed esportazione. La ricerca su tutte le colonne li salta.
+- **Controllo del dataset (Ctrl+Maiusc+D).** Conta NULL, testi vuoti, valori distinti e lunghezze, e trova le righe duplicate sulle colonne scelte. Le duplicate si possono mostrare o eliminare.
 
 ## Lingua, date e numeri
 
@@ -139,7 +156,7 @@ I testi inglesi sono in `pqedit/i18n.py`: un test verifica che ogni testo abbia 
 Parquet non si modifica sul posto: a ogni salvataggio il file viene riscritto per intero. Il salvataggio è atomico:
 1. scrittura in un file temporaneo nella stessa cartella;
 2. rilettura per verificare il numero di righe;
-3. copia dell'originale in `nome.parquet.bak` (disattivabile dal menu File);
+3. copia del file com'era all'apertura in `nome.parquet.bak` (disattivabile dal menu File);
 4. sostituzione del file.
 
 Se qualcosa fallisce, l'originale non viene toccato. Se il file è aperto in un altro programma (Power BI, Excel, …) l'editor lo segnala invece di corrompere qualcosa.
@@ -181,11 +198,14 @@ File di 3 milioni di righe e 4 colonne, macchina virtuale a 2 core:
 ## Struttura del codice
 
 - `pqedit/core.py`: modello dati, senza Qt. Tipi, parsing e formattazione, modifiche come oggetti `Change` con `apply()`/`revert()`, viste ordinate/filtrate, salvataggio.
+- `pqedit/safety.py`, `pqedit/recovery.py`: modifiche esterne, tabelle, copie di recupero.
+- `pqedit/jsonl.py`, `pqedit/quality.py`: JSONL e controllo del dataset.
+- `pqedit/extras.py`: pannello di lettura e finestra di controllo.
 - `pqedit/i18n.py`: scelta della lingua e testi inglesi.
 - `pqedit/csvimport.py`: importazione CSV (rilevamento del formato, inferenza dei tipi, conversione verificata).
 - `pqedit/ui.py`: interfaccia PySide6.
 - `pqedit/selftest.py`: autodiagnosi dell'eseguibile (`ParquetEditor.exe --selftest`, esito in `%TEMP%\parquet-editor-selftest.log`).
-- `tests/`: 94 test (core, CSV, lingue, MSIX e interfaccia in modalità offscreen). Si eseguono con `$env:QT_QPA_PLATFORM='offscreen'; .\.venv\Scripts\python -m pytest -q tests`.
+- `tests/`: 123 test (core, CSV, JSONL, protezione dei dati, lingue, MSIX e interfaccia in modalità offscreen). Si eseguono con `$env:QT_QPA_PLATFORM='offscreen'; .\.venv\Scripts\python -m pytest -q tests`.
 
 Gli errori imprevisti vengono mostrati con i dettagli e registrati in `%TEMP%\parquet-editor-errori.log`.
 

@@ -34,7 +34,7 @@ def fields(s):
 
 def test_every_text_is_translated():
     used = set()
-    for mod in ("core", "csvimport", "ui"):
+    for mod in ("core", "csvimport", "ui", "extras", "jsonl", "quality", "safety", "recovery", "fmt"):
         for n in ast.walk(ast.parse(open(os.path.join(ROOT, "pqedit", mod + ".py"), encoding="utf-8").read())):
             if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "tr" and isinstance(n.args[0], ast.Constant):
                 key = n.args[0].value
@@ -141,7 +141,7 @@ def test_settings(tmp_path):
 
 
 ITALIAN = re.compile(r"\b(riga|righe|colonn\w+|salva\w*|apri|annulla|celle|filtr[ao]|modific\w+|nuov[oa]|"
-                     r"valor[ei]|chiudi|tipo|nome|della|delle|degli|sono|con|per|è)\b", re.I)
+                     r"valor[ei]|chiudi|tipo|nome|della|delle|degli|sono|con|è)\b", re.I)
 
 
 def texts(w):
@@ -155,6 +155,7 @@ def test_english_window_has_no_italian(tmp_path, monkeypatch, english):
     import pyarrow.parquet as pq
     _app = QApplication.instance() or QApplication([])  # noqa: F841
     monkeypatch.setattr(ui.MainWindow, "SETTINGS", ("ParquetEditorTest", "ParquetEditorTest"))
+    monkeypatch.setattr(ui.MainWindow, "RECOVERY_DIR", str(tmp_path / "rec"))
     shown = []
     for m in ("information", "about"):
         monkeypatch.setattr(QMessageBox, m, lambda *a, **k: shown.append(a[-1]))
@@ -174,7 +175,8 @@ def test_english_window_has_no_italian(tmp_path, monkeypatch, english):
         seen.append(w.model.headerData(i, Qt.Orientation.Horizontal, Qt.ItemDataRole.ToolTipRole))
     csv = csv_file(tmp_path, "1,03/04/2026\n")
     for d in (ui.InfoDialog(w, w.store, p), ui.CsvImportDialog(w, csv, w.store), ui.AddColumnDialog(w, w.store),
-              ui.CellDialog(w, w.store.columns[16], '{"a": 1}'), w.find_dialog):
+              ui.CellDialog(w, w.store.columns[16], '{"a": 1}'), w.find_dialog, w.panel,
+              w.banner, ui.QualityDialog(w, w.store, w.run_task)):
         seen += [d.windowTitle(), *texts(d)]
     seen = [s.replace("Lingua / Language", "").replace("Italiano", "") for s in seen if s]
     bad = [s for s in seen if ITALIAN.search(re.sub(r"<[^>]+>|&", "", s))]
