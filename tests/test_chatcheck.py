@@ -219,7 +219,7 @@ def test_delete_ignore_and_structural_changes(chats):
 def test_read_only_table_cannot_be_fixed(chats):
     w = chats
     w.store.read_only = "Delta"
-    w.issues._select(0)
+    w.issues.refresh()
     assert not w.issues.b_fix.isEnabled() and not w.issues.b_delete.isEnabled()
     w.fix_issue(w.issues.current())
     assert w.undo.isClean()

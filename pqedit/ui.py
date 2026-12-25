@@ -37,6 +37,7 @@ from .extras import QualityDialog, ReadingPanel
 from .fmt import _local, fmt_bytes, fmt_int, fmt_num
 from .i18n import tr
 from .recovery import Recovery, default_folder
+from .ribbon import Ribbon
 
 CSV_EXT = (".csv", ".tsv", ".txt", ".tab")
 AUTOSAVE_MS = 30_000
@@ -1226,6 +1227,7 @@ class MainWindow(QMainWindow):
         self.model.modelReset.connect(self._panel_timer.start)
         self.panel.scope.currentIndexChanged.connect(self.update_panel)
         self.panel.visibilityChanged.connect(lambda _: self._panel_timer.start())
+        self._menu_col: Optional[int] = None    # colonna del menu aperto con il clic destro sull'intestazione
         self._mark = None               # (riga, colonna, messaggio, testo) del problema scelto nell'elenco
         self.issues = IssuesPanel(self)
         self.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, self.issues)
@@ -1262,9 +1264,10 @@ class MainWindow(QMainWindow):
         if shortcut:
             seqs = shortcut if isinstance(shortcut, list) else [shortcut]
             a.setShortcuts([QKeySequence(s) for s in seqs])
+        keys = f" ({a.shortcut().toString(QKeySequence.SequenceFormat.NativeText)})" if shortcut else ""
+        a.setToolTip(text.replace("&", "").rstrip("…") + keys + (f"\n{tip}" if tip else ""))
         if tip:
             a.setStatusTip(tip)
-            a.setToolTip(f"{text.replace('&', '').rstrip('…')}" + (f" ({a.shortcut().toString(QKeySequence.SequenceFormat.NativeText)})" if shortcut else ""))
         if icon:
             a.setIcon(theme_icon(self, *icon))
         a.setCheckable(checkable)
@@ -1291,10 +1294,34 @@ class MainWindow(QMainWindow):
                                    tr("Righe duplicate, valori vuoti, lunghezze"))
         self.a_chats = self._act(tr("Controllo di con&versazioni ed embedding…"), lambda: self.check_chats(), "Ctrl+Shift+K",
                                  tr("Ruoli, messaggi vuoti, risposte mancanti, chiavi, dati personali, embedding anomali"))
+        self.a_compare = self._act(tr("Confronta con il test…"), self.compare_chats, None,
+                                   tr("Cerca le conversazioni presenti anche in un altro file, per esempio il test"))
+        self.a_recheck = self._act(tr("Ricontrolla tutto"), lambda: self.check_chats())
+        self.a_fix = self._act(tr("Correggi…"), self.issues.b_fix.click)
+        self.a_ignore = self._act(tr("Ignora"), self.issues.b_ignore.click)
+        self.a_del_issue = self._act(tr("Elimina la riga"), self.issues.b_delete.click)
         self.a_next_issue = self._act(tr("Problema successivo"), lambda: self.issues.step(1), "F8")
         self.a_prev_issue = self._act(tr("Problema precedente"), lambda: self.issues.step(-1), "Shift+F8")
-        self.a_key_col = self._act(tr("Colonna c&hiave"), lambda: self.toggle_key(None), None,
-                                   tr("Blocca NULL e duplicati nella colonna corrente"))
+        self.a_issues = self.issues.toggleViewAction()
+        self.a_edit_copy = self._act(tr("Modifica una copia"), self.edit_copy)
+        self.a_key_col = self._act(tr("Colonna c&hiave"), lambda: (self.toggle_key(None), self.sync_actions()), None,
+                                   tr("Blocca NULL e duplicati nella colonna corrente"), checkable=True)
+        asc, desc = Qt.SortOrder.AscendingOrder, Qt.SortOrder.DescendingOrder
+        self.a_sort_asc = self._act(tr("Ordina crescente ↑"), lambda: self.sort_by(self._col_index(None), asc))
+        self.a_sort_desc = self._act(tr("Ordina decrescente ↓"), lambda: self.sort_by(self._col_index(None), desc))
+        self.a_sort_none = self._act(tr("Rimuovi ordinamento"), lambda: self.sort_by(-1, asc))
+        self.a_filter_col = self._act(tr("Filtra su questa colonna…"), self.filter_column)
+        self.a_col_left = self._act(tr("Inserisci colonna a sinistra…"), lambda: self.add_column(None, after=False))
+        self.a_col_right = self._act(tr("Inserisci colonna a destra…"), lambda: self.add_column(None, after=True))
+        self.a_move_left = self._act(tr("Sposta a sinistra"), lambda: self.move_column(self._col_index(None), -1))
+        self.a_move_right = self._act(tr("Sposta a destra"), lambda: self.move_column(self._col_index(None), +1))
+        self.a_filter_value = self._act(tr("Filtra per questo valore"),
+                                        lambda: self.filter_by_cell(self.view.currentIndex(), False))
+        self.a_filter_not = self._act(tr("Escludi questo valore"),
+                                      lambda: self.filter_by_cell(self.view.currentIndex(), True))
+        self.a_clear_filter = self._act(tr("Rimuovi filtro"), self.clear_filter)
+        self.a_case = self._act(tr("Distingui maiuscole/minuscole"), self.filterbar.case.setChecked, checkable=True)
+        self.filterbar.case.toggled.connect(self.a_case.setChecked)
         self.a_panel = self.panel.toggleViewAction()
         self.a_panel.setText(tr("Pannello di &lettura"))
         self.a_panel.setShortcut(QKeySequence("F7"))
@@ -1329,7 +1356,7 @@ class MainWindow(QMainWindow):
         self.a_cast_col = self._act(tr("Cambia &tipo colonna…"), lambda: self.cast_column(None))
         self.a_del_col = self._act(tr("&Elimina colonna"), lambda: self.delete_column(None))
         self.a_prof_col = self._act(tr("&Profilo colonna…"), lambda: self.profile_column(None), "Ctrl+P", tr("Valori distinti, minimo, massimo, più frequenti"))
-        self.a_sel_col = self._act(tr("Seleziona colonna"), lambda: self.view.selectColumn(self.view.currentIndex().column()), "Ctrl+Space", on_view=True)
+        self.a_sel_col = self._act(tr("Seleziona colonna"), lambda: self.view.selectColumn(self._col_index(None)), "Ctrl+Space", on_view=True)
         self.a_sel_row = self._act(tr("Seleziona riga"), lambda: self.view.selectRow(self.view.currentIndex().row()), "Shift+Space", on_view=True)
         self.a_autosize = self._act(tr("Adatta &larghezza colonne"), self.autosize_columns, "Ctrl+Shift+W")
         self.a_focus_filter = self._act(tr("&Filtro…"), lambda: (self.filterbar.value.setFocus(), self.filterbar.value.selectAll()), "Ctrl+L")
@@ -1376,86 +1403,119 @@ class MainWindow(QMainWindow):
         self.status(tr("Ordine delle date: {0}", self.date_group.checkedAction().text()))
 
     def _build_menus(self):
-        mb = self.menuBar()
-        m = mb.addMenu(tr("&File"))
-        for a in (self.a_new, self.a_open, self.a_import, self.a_import_jsonl):
-            m.addAction(a)
-        self.recent_menu = m.addMenu(tr("File &recenti"))
+        """Menu e barra nascono dallo stesso elenco: ogni funzione ha una voce di menu e un pulsante."""
+        def sub(title, actions=()):
+            m = QMenu(title, self)
+            m.addActions(actions)
+            return m
+        self.recent_menu = sub(tr("File &recenti"))
         self.recent_menu.aboutToShow.connect(self._fill_recent)
-        m.addSeparator()
-        m.addAction(self.a_save)
-        m.addAction(self.a_save_as)
-        cm = m.addMenu(tr("Compressione al salvataggio"))
-        for a in self.codec_group.actions():
-            cm.addAction(a)
-        m.addAction(self.a_backup)
-        m.addAction(self.a_recovery)
-        m.addSeparator()
-        m.addAction(self.a_export)
-        m.addAction(self.a_export_jsonl)
-        m.addSeparator()
-        m.addAction(self.a_quality)
-        m.addAction(self.a_chats)
-        m.addAction(self.a_info)
-        m.addSeparator()
-        m.addAction(self.a_quit)
+        codecs = sub(tr("Compressione al salvataggio"), self.codec_group.actions())
+        dates = sub(tr("&Ordine delle date"), self.date_group.actions())
+        langs = sub("Lingua / Language", self.lang_group.actions())
+        self.groups = [
+            ("file", tr("&File"), [
+                self.a_new, self.a_open, self.a_import, self.a_import_jsonl, self.recent_menu, None,
+                self.a_save, self.a_save_as, self.a_edit_copy, codecs, self.a_backup, self.a_recovery, None,
+                self.a_export, self.a_export_jsonl, None, self.a_info, None, self.a_quit]),
+            ("edit", tr("&Modifica"), [
+                self.a_undo, self.a_redo, None, self.a_copy, self.a_copy_h, self.a_paste, self.a_null,
+                self.a_edit_dlg, None, self.a_find, self.a_find_next, self.a_find_prev, self.a_goto, None,
+                self.a_sel_row, self.a_sel_col]),
+            ("rows", tr("&Righe"), [
+                self.a_ins_below, self.a_ins_above, self.a_dup, self.a_del_rows, None, self.a_sort_perm]),
+            ("columns", tr("&Colonne"), [
+                self.a_add_col, self.a_col_left, self.a_col_right, self.a_ren_col, self.a_cast_col, self.a_move_left,
+                self.a_move_right, self.a_del_col, None, self.a_sort_asc, self.a_sort_desc, self.a_sort_none,
+                self.a_filter_col, None, self.a_key_col, self.a_prof_col, self.a_autosize]),
+            ("checks", tr("C&ontrolli"), [
+                self.a_chats, self.a_quality, None, self.a_fix, self.a_ignore, self.a_del_issue, self.a_prev_issue,
+                self.a_next_issue, None, self.a_compare, self.a_recheck, self.a_issues]),
+            ("view", tr("&Vista"), [
+                self.a_panel, None, self.a_focus_filter, self.a_filter_value, self.a_filter_not, self.a_case,
+                self.a_clear_filter, self.a_reset_view, None, dates, langs]),
+            ("help", tr("&Aiuto"), [self.a_shortcuts, self.a_desktop, self.a_updates, self.a_about]),
+        ]
+        for _, title, entries in self.groups:
+            m = self.menuBar().addMenu(title)
+            m.setToolTipsVisible(True)
+            for e in entries:
+                if e is None:
+                    m.addSeparator()
+                else:
+                    m.addMenu(e) if isinstance(e, QMenu) else m.addAction(e)
 
-        m = mb.addMenu(tr("&Modifica"))
-        for a in (self.a_undo, self.a_redo, None, self.a_copy, self.a_copy_h, self.a_paste, self.a_null,
-                  self.a_edit_dlg, None, self.a_find, self.a_find_next, self.a_find_prev, self.a_goto,
-                  None, self.a_sel_row, self.a_sel_col):
-            m.addSeparator() if a is None else m.addAction(a)
-        m = mb.addMenu(tr("&Righe"))
-        for a in (self.a_ins_below, self.a_ins_above, self.a_dup, self.a_del_rows, None, self.a_sort_perm):
-            m.addSeparator() if a is None else m.addAction(a)
-        m = mb.addMenu(tr("&Colonne"))
-        for a in (self.a_add_col, self.a_ren_col, self.a_cast_col, self.a_del_col, None, self.a_key_col,
-                  self.a_prof_col, self.a_autosize):
-            m.addSeparator() if a is None else m.addAction(a)
-        m = mb.addMenu(tr("&Vista"))
-        m.addAction(self.a_panel)
-        m.addAction(self.a_next_issue)
-        m.addAction(self.a_prev_issue)
-        m.addSeparator()
-        m.addAction(self.a_focus_filter)
-        m.addAction(self.a_reset_view)
-        m.addSeparator()
-        m.addMenu(tr("&Ordine delle date")).addActions(self.date_group.actions())
-        m.addMenu("Lingua / Language").addActions(self.lang_group.actions())
-        m = mb.addMenu(tr("&Aiuto"))
-        m.addAction(self.a_shortcuts)
-        m.addAction(self.a_desktop)
-        m.addAction(self.a_updates)
-        m.addAction(self.a_about)
-
+        # Annulla e Ripeti hanno un testo che cambia a ogni modifica: sulla barra resta fisso
+        self.b_undo = QAction(self.a_undo.icon(), tr("Annulla"), self)
+        self.b_undo.triggered.connect(self.undo.undo)
+        self.undo.canUndoChanged.connect(self.b_undo.setEnabled)
+        self.undo.undoTextChanged.connect(lambda t: self.b_undo.setToolTip(tr("Annulla: {0} (Ctrl+Z)", t) if t else tr("Annulla (Ctrl+Z)")))
+        self.b_undo.setEnabled(False)
+        self.b_redo = QAction(self.a_redo.icon(), tr("Ripeti"), self)
+        self.b_redo.triggered.connect(self.undo.redo)
+        self.undo.canRedoChanged.connect(self.b_redo.setEnabled)
+        self.undo.redoTextChanged.connect(lambda t: self.b_redo.setToolTip(tr("Ripeti: {0} (Ctrl+Y)", t) if t else tr("Ripeti (Ctrl+Y)")))
+        self.b_redo.setEnabled(False)
+        fixed = {self.a_undo: self.b_undo, self.a_redo: self.b_redo}
+        quick = [self.a_open, self.a_save, self.b_undo, self.b_redo]
+        self.ribbon = Ribbon(self, quick, [(code, title, [e if e is None else fixed.get(e, e) for e in entries])
+                                           for code, title, entries in self.groups])
         tb = QToolBar(tr("Principale"))
         tb.setObjectName("main_toolbar")
-        tb.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         tb.setMovable(False)
-        tb_undo = QAction(self.a_undo.icon(), tr("Annulla"), self)
-        tb_undo.triggered.connect(self.undo.undo)
-        self.undo.canUndoChanged.connect(tb_undo.setEnabled)
-        self.undo.undoTextChanged.connect(lambda t: tb_undo.setToolTip(tr("Annulla: {0} (Ctrl+Z)", t) if t else tr("Annulla (Ctrl+Z)")))
-        tb_undo.setEnabled(False)
-        tb_redo = QAction(self.a_redo.icon(), tr("Ripeti"), self)
-        tb_redo.triggered.connect(self.undo.redo)
-        self.undo.canRedoChanged.connect(tb_redo.setEnabled)
-        self.undo.redoTextChanged.connect(lambda t: tb_redo.setToolTip(tr("Ripeti: {0} (Ctrl+Y)", t) if t else tr("Ripeti (Ctrl+Y)")))
-        tb_redo.setEnabled(False)
-        for a in (self.a_open, self.a_save, None, tb_undo, tb_redo, None, self.a_ins_below,
-                  self.a_dup, self.a_del_rows, self.a_add_col, None, self.a_find, self.a_panel, self.a_info):
-            tb.addSeparator() if a is None else tb.addAction(a)
+        tb.toggleViewAction().setVisible(False)     # la barra non si puo' nascondere per sbaglio
+        tb.addWidget(self.ribbon)
         self.addToolBar(tb)
+        self.ribbon.show_tab(self.settings.value("tab", "file"))
+        self.view.selectionModel().currentChanged.connect(lambda *_: self.sync_actions())
+        self.model.modelReset.connect(self.sync_actions)
+        self.model.contentChanged.connect(self.sync_actions)
+        self.issues.synced.connect(self.sync_actions)
+
+    def sync_actions(self):
+        """Funzioni che dipendono dalla cella o dal problema scelto; quando sono spente il suggerimento dice perche'."""
+        st, ci = self.store, self._col_index(None)
+        has, col = st is not None, ci is not None
+        for a in (self.a_sort_asc, self.a_sort_desc, self.a_filter_col, self.a_col_left, self.a_col_right,
+                  self.a_ren_col, self.a_cast_col, self.a_del_col, self.a_key_col, self.a_prof_col, self.a_sel_col):
+            a.setEnabled(col)
+        self.a_move_left.setEnabled(col and ci > 0)
+        self.a_move_right.setEnabled(col and ci < len(st.columns) - 1)
+        self.a_key_col.setChecked(col and st.columns[ci].key == st.key_col)
+        self.a_sort_none.setEnabled(has and st.sort is not None)
+        self.a_clear_filter.setEnabled(has and bool(st.filters))
+        for a in (self.a_filter_value, self.a_filter_not):
+            a.setEnabled(has and self.view.currentIndex().isValid())
+        why = self.issues.why_not()
+        compare = why["compare"] if self.issues.checker else ""
+        for a, reason in ((self.a_fix, why["fix"]), (self.a_ignore, why["ignore"]), (self.a_del_issue, why["delete"]),
+                          (self.a_next_issue, why["step"]), (self.a_prev_issue, why["step"]),
+                          (self.a_recheck, why["check"]), (self.a_compare, compare),
+                          (self.a_edit_copy, "" if has and st.read_only else tr("Serve solo per i file in sola lettura."))):
+            if not has:
+                reason = tr("Prima apri un file.")
+            if not hasattr(a, "tip"):
+                a.tip = a.toolTip()
+            a.setEnabled(not reason)
+            a.setToolTip(a.tip + (f"\n{reason}" if reason else ""))
+        self.a_issues.setEnabled(self.issues.checker is not None)
+
+    def filter_column(self):
+        ci = self._col_index(None)
+        if ci is not None:
+            self.filterbar.set_filter(self.store.columns[ci].key, "contains", "")
+            self.filterbar.value.setFocus()
 
     def set_enabled_state(self):
         has = self.model.store is not None
         for a in (self.a_save, self.a_save_as, self.a_export, self.a_export_jsonl, self.a_quality, self.a_chats,
-                  self.a_next_issue, self.a_prev_issue, self.a_key_col, self.a_info, self.a_copy, self.a_copy_h,
+                  self.a_info, self.a_copy, self.a_copy_h,
                   self.a_paste, self.a_null, self.a_edit_dlg, self.a_find, self.a_find_next, self.a_find_prev,
                   self.a_goto, self.a_ins_below, self.a_ins_above, self.a_dup, self.a_del_rows,
-                  self.a_sort_perm, self.a_add_col, self.a_ren_col, self.a_cast_col, self.a_del_col,
-                  self.a_prof_col, self.a_autosize, self.a_focus_filter, self.a_reset_view):
+                  self.a_sort_perm, self.a_add_col, self.a_autosize, self.a_focus_filter, self.a_case,
+                  self.a_reset_view, self.a_sel_row):
             a.setEnabled(has)
+        self.sync_actions()
         self.filterbar.setEnabled(has)
         kind = self.store.read_only if has else None
         self.banner.setVisible(bool(kind))
@@ -1824,6 +1884,8 @@ class MainWindow(QMainWindow):
         dlg.showRows.connect(self.show_only)
         dlg.deleteRows.connect(self._delete_duplicates)
         if dlg.refresh():
+            if self.issues.isVisible():         # in alto, per lasciare in vista l'elenco dei problemi
+                dlg.move(self.mapToGlobal(QPoint(max(0, (self.width() - dlg.width()) // 2), 0)))
             dlg.exec()
 
     def show_only(self, ids, what: str):
@@ -1927,6 +1989,7 @@ class MainWindow(QMainWindow):
         elif ok:
             self._mark = None
             self.issues.set_result(*res)
+            self.ribbon.show_tab("checks")          # i pulsanti che servono adesso
             self.issues.show()
             self.issues.raise_()
 
@@ -2451,7 +2514,7 @@ class MainWindow(QMainWindow):
     # ---------------------------------------------------------- colonne
     def _col_index(self, ci):
         if ci is None:
-            ci = self.view.currentIndex().column()
+            ci = self.view.currentIndex().column() if self._menu_col is None else self._menu_col
         return ci if self.store is not None and 0 <= ci < len(self.store.columns) else None
 
     def add_column(self, ci, after: bool = True):
@@ -2733,36 +2796,35 @@ class MainWindow(QMainWindow):
         self.find_dialog.status.setText(tr("Sostituite {0} celle (Ctrl+Z per annullare)", fmt_int(n)))
 
     # ---------------------------------------------------------- menu contestuali
+    def _popup(self, entries: list, at: QPoint):
+        """Il clic destro mostra solo funzioni che esistono anche nei menu e sulla barra."""
+        m = QMenu(self)
+        for a in entries:
+            m.addSeparator() if a is None else m.addSection(a) if isinstance(a, str) else m.addAction(a)
+        self._run_menu(m, at)
+
+    @staticmethod
+    def _run_menu(m: QMenu, at: QPoint):
+        m.exec(at)
+
     def header_menu(self, pos: QPoint):
         if self.store is None:
             return
-        ci = self.view.horizontalHeader().logicalIndexAt(pos)
-        m = QMenu(self)
-        if ci >= 0:
-            col = self.store.columns[ci]
-            m.addSection(col.name)
-            m.addAction(tr("Ordina crescente ↑"), lambda: self.sort_by(ci, Qt.SortOrder.AscendingOrder))
-            m.addAction(tr("Ordina decrescente ↓"), lambda: self.sort_by(ci, Qt.SortOrder.DescendingOrder))
-            m.addAction(tr("Rimuovi ordinamento"), lambda: self.sort_by(-1, Qt.SortOrder.AscendingOrder))
-            m.addAction(tr("Filtra su questa colonna…"), lambda: (self.filterbar.set_filter(col.key, "contains", ""),
-                                                             self.filterbar.value.setFocus()))
-            m.addSeparator()
-            m.addAction(tr("Rinomina…"), lambda: self.rename_column(ci))
-            m.addAction(tr("Cambia tipo…"), lambda: self.cast_column(ci))
-            m.addAction(tr("Inserisci colonna a sinistra…"), lambda: self.add_column(ci, after=False))
-            m.addAction(tr("Inserisci colonna a destra…"), lambda: self.add_column(ci, after=True))
-            m.addAction(tr("Sposta a sinistra"), lambda: self.move_column(ci, -1)).setEnabled(ci > 0)
-            m.addAction(tr("Sposta a destra"), lambda: self.move_column(ci, +1)).setEnabled(ci < len(self.store.columns) - 1)
-            m.addAction(tr("Elimina colonna"), lambda: self.delete_column(ci))
-            m.addSeparator()
-            m.addAction(tr("Seleziona colonna"), lambda: self.view.selectColumn(ci))
-            m.addAction(tr("Profilo colonna…"), lambda: self.profile_column(ci))
-            m.addAction(tr("Non usare più come chiave") if col.key == self.store.key_col else tr("Usa come colonna chiave"),
-                        lambda: self.toggle_key(ci))
-        else:
-            m.addAction(self.a_add_col)
-        m.addAction(self.a_autosize)
-        m.exec(self.view.horizontalHeader().mapToGlobal(pos))
+        hh = self.view.horizontalHeader()
+        ci = hh.logicalIndexAt(pos)
+        if ci < 0:
+            self._popup([self.a_add_col, self.a_autosize], hh.mapToGlobal(pos))
+            return
+        self._menu_col = ci             # le azioni valgono per la colonna cliccata, non per quella della cella corrente
+        self.sync_actions()
+        try:
+            self._popup([self.store.columns[ci].name, self.a_sort_asc, self.a_sort_desc, self.a_sort_none,
+                         self.a_filter_col, None, self.a_ren_col, self.a_cast_col, self.a_col_left, self.a_col_right,
+                         self.a_move_left, self.a_move_right, self.a_del_col, None, self.a_sel_col, self.a_prof_col,
+                         self.a_key_col, self.a_autosize], hh.mapToGlobal(pos))
+        finally:
+            self._menu_col = None
+            self.sync_actions()
 
     def row_header_menu(self, pos: QPoint):
         if self.store is None:
@@ -2770,26 +2832,16 @@ class MainWindow(QMainWindow):
         r = self.view.verticalHeader().logicalIndexAt(pos)
         if r >= 0 and r not in set(self.selected_rows().tolist()):
             self.view.selectRow(r)
-        m = QMenu(self)
-        for a in (self.a_ins_above, self.a_ins_below, self.a_dup, self.a_del_rows, None, self.a_copy, self.a_paste):
-            m.addSeparator() if a is None else m.addAction(a)
-        m.exec(self.view.verticalHeader().mapToGlobal(pos))
+        self._popup([self.a_ins_above, self.a_ins_below, self.a_dup, self.a_del_rows, None, self.a_copy, self.a_paste],
+                    self.view.verticalHeader().mapToGlobal(pos))
 
     def cell_menu(self, pos: QPoint):
         if self.store is None:
             return
-        idx = self.view.indexAt(pos)
-        m = QMenu(self)
-        for a in (self.a_copy, self.a_copy_h, self.a_paste, self.a_null, self.a_edit_dlg):
-            m.addAction(a)
-        if idx.isValid():
-            m.addSeparator()
-            m.addAction(tr("Filtra per questo valore"), lambda: self.filter_by_cell(idx, False))
-            m.addAction(tr("Escludi questo valore"), lambda: self.filter_by_cell(idx, True))
-        m.addSeparator()
-        for a in (self.a_ins_above, self.a_ins_below, self.a_dup, self.a_del_rows):
-            m.addAction(a)
-        m.exec(self.view.viewport().mapToGlobal(pos))
+        self._popup([self.a_copy, self.a_copy_h, self.a_paste, self.a_null, self.a_edit_dlg, None,
+                     self.a_filter_value, self.a_filter_not, None,
+                     self.a_ins_above, self.a_ins_below, self.a_dup, self.a_del_rows],
+                    self.view.viewport().mapToGlobal(pos))
 
     # ---------------------------------------------------------- aiuto
     def show_shortcuts(self):
@@ -2870,6 +2922,7 @@ class MainWindow(QMainWindow):
         self.recovery.clear()
         self.settings.setValue("geometry", self.saveGeometry())
         self.settings.setValue("state", self.saveState())
+        self.settings.setValue("tab", self.ribbon.current)
         self.find_dialog.close()
         e.accept()
 

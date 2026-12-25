@@ -257,8 +257,14 @@ class QualityDialog(QDialog):
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         extra = len(rep.extra_ids)
         text = tr("<b>{0}</b> righe. ", fmt_int(rep.rows))
-        text += tr("<b>{0}</b> sono ripetizioni di altre, in {1} gruppi.", fmt_int(extra), fmt_int(rep.groups)) if extra \
-            else tr("Nessuna riga duplicata.")
+        if extra == 1:
+            text += tr("<b>1</b> è la ripetizione di un'altra.")
+        elif extra and rep.groups == 1:
+            text += tr("<b>{0}</b> sono ripetizioni di altre, in 1 gruppo.", fmt_int(extra))
+        elif extra:
+            text += tr("<b>{0}</b> sono ripetizioni di altre, in {1} gruppi.", fmt_int(extra), fmt_int(rep.groups))
+        else:
+            text += tr("Nessuna riga duplicata.")
         self.summary.setText(text)
         self.b_show.setEnabled(extra > 0)
         self.b_delete.setEnabled(extra > 0 and not self.store.read_only)

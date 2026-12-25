@@ -108,9 +108,10 @@ class IssuesPanel(QDockWidget):
     deleteRow = Signal(object)
     checkRequested = Signal()
     compareRequested = Signal()
+    synced = Signal()           # cambiati problema scelto o contenuto: i menu si aggiornano
 
     def __init__(self, parent):
-        super().__init__(tr("Problemi nel dataset"), parent)
+        super().__init__(tr("Problemi in conversazioni ed embedding"), parent)
         self.setObjectName("issues_panel")
         self.setAllowedAreas(Qt.DockWidgetArea.BottomDockWidgetArea | Qt.DockWidgetArea.RightDockWidgetArea)
         self.checker: Optional[chatcheck.Checker] = None
@@ -119,6 +120,7 @@ class IssuesPanel(QDockWidget):
         self.checked = np.zeros(0, dtype=np.int64)
         self.stale = False
         self._quiet = False
+        self._visited = False       # vero dopo che un problema e' stato mostrato nella griglia
         box = QWidget()
         lay = QVBoxLayout(box)
         lay.setContentsMargins(8, 6, 8, 8)
@@ -186,8 +188,13 @@ class IssuesPanel(QDockWidget):
         self._quiet = True
         self.kind.setCurrentIndex(0)
         self._quiet = False
-        self.refresh()
         self.table.setCurrentIndex(QModelIndex())
+        self.refresh()
+        self._visited = False
+        if self.model.items:            # il primo e' gia' scelto: «Correggi…» si puo' premere subito
+            self._quiet = True
+            self._select(0)
+            self._quiet = False
 
     def on_change(self, change: core.Change):
         """Dopo ogni modifica, Annulla compreso: ricontrolla le righe toccate."""
@@ -287,9 +294,9 @@ class IssuesPanel(QDockWidget):
         n = len(self.model.items)
         if not n:
             return
-        r = self.table.currentIndex().row()
+        r = self.table.currentIndex().row() if self._visited else -1
         new = (0 if delta > 0 else n - 1) if r < 0 else min(max(r + delta, 0), n - 1)
-        if new == r:
+        if new == self.table.currentIndex().row():
             self._go()
         else:
             self._select(new)
@@ -300,6 +307,7 @@ class IssuesPanel(QDockWidget):
             self._go()
 
     def _go(self):
+        self._visited = True
         self._emit(self.goTo)
 
     def _emit(self, signal):
@@ -314,14 +322,29 @@ class IssuesPanel(QDockWidget):
             self.refresh()
             self._go()
 
-    def _sync(self):
+    def why_not(self) -> dict:
+        """Per ogni comando il motivo per cui non si puo' usare adesso; vuoto se si puo'."""
         it, st = self.current(), self.checker.store if self.checker else None
-        can = it is not None and not st.read_only
-        self.b_fix.setEnabled(can and it.kind != "overlap")
-        self.b_delete.setEnabled(can)
-        self.b_ignore.setEnabled(it is not None)
-        self.b_compare.setEnabled(st is not None and bool(self.checker.chats))
-        self.b_check.setEnabled(st is not None)
+        if st is None:
+            return dict.fromkeys(("fix", "ignore", "delete", "step", "check", "compare"),
+                                 tr("Prima avvia il controllo di conversazioni ed embedding."))
+        choose = "" if it else tr("Prima scegli un problema nell'elenco in basso.")
+        edit = choose or (tr("Il file è in sola lettura: usa «Modifica una copia».") if st.read_only else "")
+        overlap = it is not None and it.kind == "overlap"
+        return {"fix": edit or (tr("La conversazione è anche nel test: si può eliminare la riga.") if overlap else ""),
+                "ignore": choose, "delete": edit, "check": "",
+                "step": "" if self.model.items else tr("Nessun problema nell'elenco."),
+                "compare": "" if self.checker.chats else tr("Nel file non ci sono conversazioni da confrontare.")}
+
+    def _sync(self):
+        why = self.why_not()
+        for b, k in ((self.b_fix, "fix"), (self.b_delete, "delete"), (self.b_ignore, "ignore"),
+                     (self.b_compare, "compare"), (self.b_check, "check")):
+            if b.property("tip") is None:
+                b.setProperty("tip", b.toolTip())
+            b.setEnabled(not why[k])
+            b.setToolTip(why[k] or b.property("tip"))
+        self.synced.emit()
 
 
 # ------------------------------------------------------------------ correzione

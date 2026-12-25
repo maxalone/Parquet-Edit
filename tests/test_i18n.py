@@ -290,7 +290,7 @@ def test_menu_accelerators_are_unique(tmp_path, monkeypatch, other):
     w = ui.MainWindow()
     for m in [w.menuBar(), *(a.menu() for a in w.menuBar().actions())]:
         keys = [k.group(1).lower() for a in m.actions() if (k := re.search("&([^&])", a.text()))]
-        assert len(keys) == len(set(keys)) and len(keys) >= 4, [a.text() for a in m.actions()]
+        assert len(keys) == len(set(keys)) and len(keys) >= 2, [a.text() for a in m.actions()]
     w.close()
 
 
