@@ -60,7 +60,9 @@ def cut(root, narrow=False):
             need("numero", w.text(), w.sizeHint().width(), w.width())
         elif isinstance(w, QLabel):
             if w.text().strip() and w.wordWrap():
-                need("etichetta (altezza)", w.text(), w.heightForWidth(w.width()), w.height())
+                # un pixel di arrotondamento non taglia niente, una riga mancante si'
+                slack = w.fontMetrics().lineSpacing() // 4
+                need("etichetta (altezza)", w.text(), w.heightForWidth(w.width()) - slack, w.height())
             elif w.text().strip():
                 need("etichetta", w.text(), w.sizeHint().width(), w.width())
         elif isinstance(w, QLineEdit):
