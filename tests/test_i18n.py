@@ -50,7 +50,7 @@ def fields(s):
 def test_every_text_is_translated():
     used = set()
     for mod in ("core", "csvimport", "ui", "extras", "jsonl", "quality", "safety", "recovery", "fmt",
-                "chatcheck", "chatui"):
+                "chatcheck", "chatui", "guide"):
         for n in ast.walk(ast.parse(open(os.path.join(ROOT, "pqedit", mod + ".py"), encoding="utf-8").read())):
             if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "tr" and isinstance(n.args[0], ast.Constant):
                 key = n.args[0].value

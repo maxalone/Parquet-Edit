@@ -11,9 +11,9 @@ from PySide6.QtCore import QAbstractTableModel, QItemSelectionModel, QModelIndex
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QDockWidget, QHBoxLayout,
                                QHeaderView, QLabel, QListWidget, QPlainTextEdit, QPushButton, QSplitter, QTableView,
-                               QVBoxLayout, QWidget)
+                               QVBoxLayout, QWidget, QTextBrowser)
 
-from . import chatcheck, core
+from . import chatcheck, core, guide
 from .chatcheck import Issue, kind_label, message_keys
 from .fmt import fmt_int
 from .i18n import tr
@@ -108,6 +108,7 @@ class IssuesPanel(QDockWidget):
     deleteRow = Signal(object)
     checkRequested = Signal()
     compareRequested = Signal()
+    guideRequested = Signal()
     synced = Signal()           # cambiati problema scelto o contenuto: i menu si aggiornano
 
     def __init__(self, parent):
@@ -144,7 +145,14 @@ class IssuesPanel(QDockWidget):
         top.addStretch(1)
         top.addWidget(self.b_compare)
         top.addWidget(self.b_check)
+        self.b_guide = QPushButton(tr("Guida ai problemi"))
+        self.b_guide.setToolTip(tr("Tutti i problemi possibili, con spiegazione ed esempio"))
+        top.addWidget(self.b_guide)
         lay.addLayout(top)
+        self.help = QLabel()            # che cosa non va nel problema scelto e come si risolve
+        self.help.setTextFormat(Qt.TextFormat.RichText)
+        self.help.setWordWrap(True)
+        lay.addWidget(self.help)
         self.table = QTableView()
         self.model = IssueModel(self)
         self.table.setModel(self.model)
@@ -171,6 +179,7 @@ class IssuesPanel(QDockWidget):
         self.b_ignore.clicked.connect(self.ignore)
         self.b_check.clicked.connect(self.checkRequested)
         self.b_compare.clicked.connect(self.compareRequested)
+        self.b_guide.clicked.connect(self.guideRequested)
         sc = QShortcut(QKeySequence("Return"), self.table)
         sc.setContext(Qt.ShortcutContext.WidgetShortcut)
         sc.activated.connect(lambda: self._emit(self.fix))
@@ -337,7 +346,9 @@ class IssuesPanel(QDockWidget):
                 "compare": "" if self.checker.chats else tr("Nel file non ci sono conversazioni da confrontare.")}
 
     def _sync(self):
-        why = self.why_not()
+        why, it = self.why_not(), self.current()
+        self.help.setText(guide.short_html(it.code) if it else "")
+        self.help.setVisible(it is not None)
         for b, k in ((self.b_fix, "fix"), (self.b_delete, "delete"), (self.b_ignore, "ignore"),
                      (self.b_compare, "compare"), (self.b_check, "check")):
             if b.property("tip") is None:
@@ -353,7 +364,7 @@ class ConversationDialog(QDialog):
     """Modifica una conversazione un messaggio alla volta. parse(testo JSON) valida e converte il risultato."""
 
     def __init__(self, parent, title: str, value: list, original: Optional[str], index: int, find: str, parse,
-                 problem: str = ""):
+                 problem: str = "", issue: Optional[Issue] = None, column: str = ""):
         super().__init__(parent)
         self.msgs, self.original, self.parse = copy.deepcopy(value), original, parse
         self.result_arr, self.at, self._loading = None, -1, False
@@ -368,6 +379,23 @@ class ConversationDialog(QDialog):
             f.setBold(True)
             p.setFont(f)
             lay.addWidget(p)
+        self.issue, self.column, self.b_propose = issue, column, None
+        if issue is not None:
+            h = QLabel(guide.short_html(issue.code))
+            h.setTextFormat(Qt.TextFormat.RichText)
+            h.setWordWrap(True)
+            lay.addWidget(h)
+            plan = guide.propose(self.msgs, column, issue.code, issue.detail, issue.find, issue.message)
+            if plan:
+                row = QHBoxLayout()
+                self.b_propose = QPushButton(plan.label)
+                self.b_propose.setAutoDefault(False)
+                self.b_propose.clicked.connect(self.apply_proposal)
+                self.propose_note = QLabel(tr("Correzione proposta: la vedi qui sotto prima di confermare con OK."))
+                self.propose_note.setWordWrap(True)
+                row.addWidget(self.b_propose)
+                row.addWidget(self.propose_note, 1)
+                lay.addLayout(row)
         split = QSplitter()
         left = QWidget()
         ll = QVBoxLayout(left)
@@ -505,6 +533,19 @@ class ConversationDialog(QDialog):
         self.list.item(self.at).setText(self._label(self.at))
         self._load(row)
 
+    def apply_proposal(self):
+        """Mostra la correzione nella finestra: diventa una modifica solo con OK."""
+        if not self.store_current():
+            return
+        plan = guide.propose(self.msgs, self.column, self.issue.code, self.issue.detail, self.issue.find, self.at)
+        self.b_propose.setEnabled(False)
+        if plan is None:        # l'utente ha gia' cambiato la conversazione
+            self.propose_note.setText(tr("La conversazione è già cambiata: la correzione proposta non serve più."))
+            return
+        self.msgs = plan.value
+        self._fill(plan.index)
+        self.propose_note.setText(tr("Fatto: controlla il risultato e premi OK. Con Annulla non cambia niente."))
+
     def add(self):
         if not self.store_current():
             return
@@ -536,3 +577,30 @@ class ConversationDialog(QDialog):
             self.err.setText(str(e))
             return
         super().accept()
+
+
+# ------------------------------------------------------------------ guida
+
+class GuideDialog(QDialog):
+    """Tutti i problemi possibili, con spiegazione ed esempio."""
+
+    def __init__(self, parent, code: Optional[str] = None):
+        super().__init__(parent)
+        self.setWindowTitle(tr("Guida ai problemi"))
+        self.resize(900, 560)
+        lay = QVBoxLayout(self)
+        split = QSplitter()
+        self.list, self.body = QListWidget(), QTextBrowser()
+        self.codes = list(guide.TEXTS)
+        self.list.addItems([guide.explain(c)[0] for c in self.codes])
+        split.addWidget(self.list)
+        split.addWidget(self.body)
+        width = self.list.sizeHintForColumn(0) + self.list.verticalScrollBar().sizeHint().width() + 12
+        self.list.setMinimumWidth(width)
+        split.setSizes([width, max(900 - width, 400)])
+        lay.addWidget(split, 1)
+        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        bb.rejected.connect(self.reject)
+        lay.addWidget(bb)
+        self.list.currentRowChanged.connect(lambda r: self.body.setHtml(guide.full_html(self.codes[r])))
+        self.list.setCurrentRow(self.codes.index(code) if code in self.codes else 0)

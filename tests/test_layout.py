@@ -16,7 +16,7 @@ from PySide6.QtCore import QCoreApplication, QEvent, Qt  # noqa: E402
 from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QApplication, QComboBox, QDialog, QDockWidget,  # noqa: E402
                                QHeaderView, QLabel, QLineEdit, QTabBar, QTableView, QToolBar)
 
-from pqedit import chatui, i18n, ui  # noqa: E402
+from pqedit import chatcheck, chatui, i18n, ui  # noqa: E402
 
 LANGS = ("it", "en", "es", "ru")
 
@@ -174,6 +174,22 @@ def test_conversation(win):
     d = show(chatui.ConversationDialog(win, i18n.tr("Correggi la conversazione · riga {0}", 1), [dict(U), dict(A)], None, 0, "",
                                        lambda t: t, "x"))
     assert cut(d) == []
+    for chat, code in (([U, dict(A, role="assistente")], "unknown_role"), ([U, U, A], "two_in_row")):
+        kind, at, detail, find, _ = next(x for x in chatcheck.inspect_chat(chat) if x[4] == code)
+        issue = chatcheck.Issue(0, 0, kind, at, detail, find, code)
+        d = show(chatui.ConversationDialog(win, i18n.tr("Correggi la conversazione · riga {0}", 1), chat, None, 0, "",
+                                           lambda t: t, detail, issue))
+        assert cut(d) == [] and (d.b_propose is not None) == (code == "unknown_role")
+        if d.b_propose:
+            d.b_propose.click()
+            settle()
+            assert cut(d) == []
+
+
+def test_guide(win):
+    d = show(chatui.GuideDialog(win))
+    assert cut(d) == []
+    assert d.list.sizeHintForColumn(0) <= d.list.viewport().width()
 
 
 @pytest.mark.parametrize("append", [False, True])

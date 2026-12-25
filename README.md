@@ -118,7 +118,8 @@ Prestazioni: 1 milione di righe con virgola decimale e date italiane si importan
   - Conversazioni: ruoli fuori ordine o sconosciuti, messaggi vuoti, risposta finale mancante, chiamate a strumenti incomplete, possibili chiavi API e dati personali (email, telefoni, codici fiscali, IBAN, carte).
   - Embedding: norma zero, valori NULL, NaN o infiniti, dimensione diversa da quella prevalente nella colonna.
   - *Confronta con il test* trova le conversazioni, o le sole domande, presenti anche in un altro file Parquet o JSONL.
-  - *Correggi* modifica un messaggio alla volta. I problemi risolti spariscono dall'elenco e tornano con Annulla.
+  - Per ogni problema il pannello spiega perché è un problema e come si corregge. *Aiuto → Guida ai problemi* li elenca tutti, con un esempio.
+  - *Correggi* modifica un messaggio alla volta. Dove la soluzione è una sola la propone con un pulsante: ruolo scritto male, istruzioni fuori posto, chiave o dato personale. La modifica vale solo dopo OK. I problemi risolti spariscono dall'elenco e tornano con Annulla.
   - Chiavi e dati personali sono cercati per forma: possono esserci falsi allarmi, da nascondere con *Ignora*, e casi non trovati. Il controllo avviene sul computer, senza rete.
 
 ### Lingua, date e numeri
@@ -175,9 +176,13 @@ I testi inglesi sono in `pqedit/i18n.py`, quelli spagnoli e russi in `pqedit/lan
 - Un singolo valore incollato su più celle le riempie tutte.
 - Se l'incolla supera la fine della tabella, propone di aggiungere le righe mancanti. Se un valore incollato non è valido, l'incolla viene annullato per intero, con l'elenco degli errori.
 
+**Menu e pulsanti**
+- Ogni funzione ha una voce di menu e un pulsante con il nome, nella scheda della barra che si chiama come il menu. Se un pulsante è spento, il suggerimento dice perché.
+- Il menu *Controlli* riunisce i controlli del dataset, delle conversazioni e degli embedding, e i comandi per correggere.
+
 **Analisi**
 - Clic sull'intestazione per ordinare (crescente, decrescente, nessuno). Il testo è ordinato senza distinzione maiuscole/minuscole.
-- Filtri per colonna: contiene, =, ≠, >, ≥, <, ≤, è NULL. Dal menu della cella: *Filtra per questo valore* / *Escludi questo valore*.
+- Filtri per colonna: contiene, =, ≠, >, ≥, <, ≤, è NULL. Dal menu *Vista* o con il clic destro: *Filtra per questo valore* / *Escludi questo valore*.
 - Trova e sostituisci. La sostituzione agisce sulle sole righe visibili e solo sulle colonne di testo.
 - Nella barra di stato: somma, media, minimo e massimo della selezione, come in Excel.
 - *Profilo colonna* mostra valori distinti, minimo, massimo e valori più frequenti.
@@ -368,7 +373,8 @@ Performance: 1 million rows with decimal commas and Italian dates are imported i
   - Conversations: roles out of order or unknown, empty messages, missing final reply, incomplete tool calls, possible API keys and personal data (emails, phone numbers, Italian tax codes, IBANs, cards).
   - Embeddings: zero norm, NULL, NaN or infinite values, a dimension different from the prevailing one in the column.
   - *Compare with the test set* finds conversations, or just questions, that are also in another Parquet or JSONL file.
-  - *Fix* edits one message at a time. Solved issues leave the list and come back with Undo.
+  - For each issue the pane explains why it is a problem and how to fix it. *Help → Issue guide* lists them all, with an example.
+  - *Fix* edits one message at a time. Where there is only one solution it suggests it with a button: misspelled role, misplaced instructions, key or personal data. The change applies only after OK. Solved issues leave the list and come back with Undo.
   - Keys and personal data are found by their shape: there can be false alarms, which *Ignore* hides, and missed cases. The check runs on your computer, without a network.
 
 ### Language, dates and numbers
@@ -425,9 +431,13 @@ The English texts are in `pqedit/i18n.py`, the Spanish and Russian ones in `pqed
 - A single value pasted onto several cells fills them all.
 - If the pasted data goes past the end of the table, the editor offers to add the missing rows. If a pasted value is not valid, the whole paste is cancelled, with a list of the errors.
 
+**Menus and buttons**
+- Every function has a menu item and a labelled button, in the toolbar tab named after the menu. When a button is off, its tooltip says why.
+- The *Checks* menu gathers the dataset, conversation and embedding checks, and the commands to fix issues.
+
 **Analysis**
 - Click the header to sort (ascending, descending, none). Text is sorted ignoring case.
-- Column filters: contains, =, ≠, >, ≥, <, ≤, is NULL. From the cell menu: *Filter by this value* / *Exclude this value*.
+- Column filters: contains, =, ≠, >, ≥, <, ≤, is NULL. From the *View* menu or with a right click: *Filter by this value* / *Exclude this value*.
 - Find and replace. Replacing acts only on visible rows and only on text columns.
 - Status bar: sum, average, minimum and maximum of the selection, as in Excel.
 - *Column profile* shows distinct values, minimum, maximum and the most frequent values.

@@ -43,6 +43,7 @@ class Issue:
     message: Optional[int]      # posizione del messaggio nella conversazione, da 0
     detail: str
     find: str = ""              # testo da evidenziare
+    code: str = ""              # spiegazione in guide.TEXTS
 
     def ident(self) -> tuple:
         """Per ritrovare la stessa segnalazione dopo un nuovo controllo, anche se il messaggio si e' spostato."""
@@ -252,16 +253,21 @@ def _strings(v):
 
 def check_chat(value, column: str = "") -> list:
     """[(tipo, indice del messaggio, descrizione, testo da evidenziare)]"""
+    return [x[:4] for x in inspect_chat(value, column)]
+
+
+def inspect_chat(value, column: str = "") -> list:
+    """Come check_chat, con in piu' il codice della spiegazione (guide.TEXTS)."""
     out = []
 
-    def add(kind, i, detail, find=""):
-        if (kind, i, detail, find) not in out:
-            out.append((kind, i, detail, find))
+    def add(kind, code, i, detail, find=""):
+        if (kind, i, detail, find, code) not in out:
+            out.append((kind, i, detail, find, code))
     if value is None or value == []:
-        add("format", None, tr("Conversazione vuota o NULL"))
+        add("format", "empty_chat", None, tr("Conversazione vuota o NULL"))
         return out
     if not isinstance(value, list) or not all(isinstance(m, dict) for m in value):
-        add("format", None, tr("Il contenuto non è una conversazione JSON valida"))
+        add("format", "not_json", None, tr("Il contenuto non è una conversazione JSON valida"))
         return out
     name = column.lower()
     reply_only = name in ("chosen", "rejected", "completion", "response")     # puo' iniziare dalla risposta
@@ -272,25 +278,25 @@ def check_chat(value, column: str = "") -> list:
         raw, content = m.get(rk), m.get(ck)
         for s in _strings({k: v for k, v in m.items() if k != rk}):
             for service, hit in find_secrets(s):
-                add("secret", i, tr("Possibile chiave privata") if service == "private key"
+                add("secret", "secret", i, tr("Possibile chiave privata") if service == "private key"
                     else tr("Possibile chiave {0}: {1}", service, hit[:6] + "…"), hit)
             for kind, hit in find_personal(s):
-                add("personal", i, _personal_detail(kind, hit), hit)
+                add("personal", "personal", i, _personal_detail(kind, hit), hit)
         if not isinstance(raw, str):
-            add("format", i, tr("Il messaggio non ha un ruolo"))
+            add("format", "no_role", i, tr("Il messaggio non ha un ruolo"))
             order_ok = False
             continue
         role = ROLES.get(raw)
         if role is None:
-            add("roles", i, tr("Ruolo sconosciuto: «{0}»", raw))
+            add("roles", "unknown_role", i, tr("Ruolo sconosciuto: «{0}»", raw))
             order_ok = False
             continue
         calls = _calls(m, raw, content) if role == "assistant" else []
         if role != "tool" and not calls and not m.get("refusal") and _is_empty(content):
-            add("empty", i, tr("Il messaggio «{0}» è vuoto", raw))
+            add("empty", "empty", i, tr("Il messaggio «{0}» è vuoto", raw))
         if role == "system":
             if prev not in (None, "system"):
-                add("roles", i, tr("«{0}» dopo l'inizio della conversazione", raw))
+                add("roles", "system_late", i, tr("«{0}» dopo l'inizio della conversazione", raw))
             else:
                 prev = "system"
             continue
@@ -301,36 +307,36 @@ def check_chat(value, column: str = "") -> list:
             if hit:
                 pending.remove(hit)
             elif order_ok and not (had_text_call and cid is None):
-                add("tools", i, tr("Risposta di uno strumento senza una chiamata corrispondente"))
+                add("tools", "tool_orphan", i, tr("Risposta di uno strumento senza una chiamata corrispondente"))
             prev = "tool"
             continue
         for _, fn, at in pending:
-            add("tools", at, tr("Chiamata a «{0}» senza risposta", fn or "?"))
+            add("tools", "tool_unanswered", at, tr("Chiamata a «{0}» senza risposta", fn or "?"))
         pending = []
         if order_ok:
             if prev == role:
-                add("roles", i, tr("Due messaggi «{0}» di seguito", raw))
+                add("roles", "two_in_row", i, tr("Due messaggi «{0}» di seguito", raw))
             elif role == "assistant" and prev in (None, "system") and not reply_only:
-                add("roles", i, tr("La conversazione inizia con «{0}» invece che con l'utente", raw))
+                add("roles", "starts_assistant", i, tr("La conversazione inizia con «{0}» invece che con l'utente", raw))
         had_text_call = role == "assistant" and bool(_TEXT_CALL.search(_text(content)))
         for cid, fn, args in calls:
             if not isinstance(fn, str) or not fn.strip():
-                add("tools", i, tr("Chiamata senza il nome della funzione"))
+                add("tools", "tool_no_name", i, tr("Chiamata senza il nome della funzione"))
             elif not isinstance(_loads(args) if isinstance(args, str) else args, dict):
-                add("tools", i, tr("Argomenti di «{0}» non validi: serve un oggetto JSON", fn),
+                add("tools", "tool_bad_args", i, tr("Argomenti di «{0}» non validi: serve un oggetto JSON", fn),
                     args if isinstance(args, str) else "")
             if cid is not None and cid in seen:
-                add("tools", i, tr("Identificativo di chiamata ripetuto: {0}", cid))
+                add("tools", "tool_dup_id", i, tr("Identificativo di chiamata ripetuto: {0}", cid))
             seen.add(cid)
             pending.append((cid, fn, i))
         prev, order_ok = role, True
     last = len(value) - 1
     for _, fn, at in pending:           # finire con la chiamata e' normale: insegna a farla
         if at != last:
-            add("tools", at, tr("Chiamata a «{0}» senza risposta", fn or "?"))
+            add("tools", "tool_unanswered", at, tr("Chiamata a «{0}» senza risposta", fn or "?"))
     if order_ok and prev != "assistant" and name != "prompt":
         rk = message_keys(value[last])[0]
-        add("answer", last, tr("L'ultimo messaggio è «{0}»: manca la risposta finale", value[last][rk]))
+        add("answer", "no_answer", last, tr("L'ultimo messaggio è «{0}»: manca la risposta finale", value[last][rk]))
     return out
 
 
@@ -387,12 +393,13 @@ class Reference:
             store = core.DataStore.load(path)
         return cls(store, os.path.basename(path), progress)
 
-    def match(self, value) -> Optional[str]:
+    def match(self, value) -> Optional[tuple]:
+        """(descrizione, codice) se la conversazione, o la sola domanda, e' anche qui."""
         a, b = fingerprints(value)
         if a in self.full:
-            return tr("Conversazione identica alla riga {0} di «{1}»", fmt_int(self.full[a]), self.name)
+            return tr("Conversazione identica alla riga {0} di «{1}»", fmt_int(self.full[a]), self.name), "overlap_chat"
         if b is not None and b in self.question:
-            return tr("Stessa domanda della riga {0} di «{1}»", fmt_int(self.question[b]), self.name)
+            return tr("Stessa domanda della riga {0} di «{1}»", fmt_int(self.question[b]), self.name), "overlap_question"
         return None
 
 
@@ -420,7 +427,7 @@ def vector_columns(store: core.DataStore) -> dict:
 
 
 def check_vectors(arr: pa.Array, dim: int) -> list:
-    """[(posizione, descrizione)] dei vettori anomali."""
+    """[(posizione, descrizione, codice)] dei vettori anomali."""
     if isinstance(arr, pa.ExtensionArray):
         arr = arr.storage
     n = _sizes(arr)
@@ -432,10 +439,10 @@ def check_vectors(arr: pa.Array, dim: int) -> list:
         total = np.concatenate([[0], np.cumsum(mask)])
         return total[ends] - total[starts]
     bad, nonzero = count(~np.isfinite(flat)), count(np.abs(flat) > 1e-12)
-    out = [(int(i), tr("Dimensione {0} invece di {1}", fmt_int(int(n[i])), fmt_int(dim)))
+    out = [(int(i), tr("Dimensione {0} invece di {1}", fmt_int(int(n[i])), fmt_int(dim)), "vector_size")
            for i in np.nonzero((n >= 0) & (n != dim))[0]]
-    out += [(int(i), tr("Valori NULL, NaN o infiniti: {0}", fmt_int(int(bad[i])))) for i in np.nonzero(bad)[0]]
-    out += [(int(i), tr("Norma zero: tutti i valori sono 0")) for i in np.nonzero((n > 0) & (nonzero == 0) & (bad == 0))[0]]
+    out += [(int(i), tr("Valori NULL, NaN o infiniti: {0}", fmt_int(int(bad[i]))), "vector_bad") for i in np.nonzero(bad)[0]]
+    out += [(int(i), tr("Norma zero: tutti i valori sono 0"), "vector_zero") for i in np.nonzero((n > 0) & (nonzero == 0) & (bad == 0))[0]]
     return out
 
 
@@ -472,15 +479,15 @@ class Checker:
             c = self.store.col(key)
             for a in range(0, len(ids) if c is not None else 0, BATCH):
                 part = ids[a:a + BATCH]
-                for i, detail in check_vectors(self.store.values(c, part), dim):
-                    out.setdefault((int(part[i]), key), []).append(Issue(int(part[i]), key, "vector", None, detail))
+                for i, detail, code in check_vectors(self.store.values(c, part), dim):
+                    out.setdefault((int(part[i]), key), []).append(Issue(int(part[i]), key, "vector", None, detail, code=code))
         for rid, c, value, text in _cells(self.store, cols, ids if cols else ids[:0], progress):
             if value is None and text is not None and text.strip():
                 value = text                    # non e' JSON: segnalato come formato non valido
-            found = [Issue(rid, c.key, *x) for x in check_chat(value, c.name)]
+            found = [Issue(rid, c.key, *x) for x in inspect_chat(value, c.name)]
             same = self.reference.match(value) if self.reference else None
             if same:
-                found.append(Issue(rid, c.key, "overlap", None, same))
+                found.append(Issue(rid, c.key, "overlap", None, same[0], code=same[1]))
             if found:
                 out[rid, c.key] = found
         return out
