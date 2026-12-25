@@ -242,7 +242,7 @@ File di 3 milioni di righe e 4 colonne, macchina virtuale a 2 core:
 - `pqedit/csvimport.py`: importazione CSV (rilevamento del formato, inferenza dei tipi, conversione verificata).
 - `pqedit/ui.py`: interfaccia PySide6.
 - `pqedit/selftest.py`: autodiagnosi dell'eseguibile (`ParquetEditor.exe --selftest`, esito in `%TEMP%\parquet-editor-selftest.log`).
-- `tests/`: 240 test (core, CSV, JSONL, protezione dei dati, lingue, MSIX e interfaccia in modalità offscreen). Si eseguono con `$env:QT_QPA_PLATFORM='offscreen'; .\.venv\Scripts\python -m pytest -q tests`.
+- `tests/`: 264 test (core, CSV, JSONL, protezione dei dati, lingue, MSIX e interfaccia in modalità offscreen). Si eseguono con `$env:QT_QPA_PLATFORM='offscreen'; .\.venv\Scripts\python -m pytest -q tests`.
 
 Gli errori imprevisti vengono mostrati con i dettagli e registrati in `%TEMP%\parquet-editor-errori.log`.
 
@@ -492,7 +492,7 @@ File with 3 million rows and 4 columns, on a 2-core virtual machine:
 - `pqedit/csvimport.py`: CSV import (format detection, type inference, checked conversion).
 - `pqedit/ui.py`: PySide6 interface.
 - `pqedit/selftest.py`: self-diagnosis of the executable (`ParquetEditor.exe --selftest`, result in `%TEMP%\parquet-editor-selftest.log`).
-- `tests/`: 240 tests (core, CSV, JSONL, data protection, languages, MSIX and interface in offscreen mode). Run them with `$env:QT_QPA_PLATFORM='offscreen'; .\.venv\Scripts\python -m pytest -q tests`.
+- `tests/`: 264 tests (core, CSV, JSONL, data protection, languages, MSIX and interface in offscreen mode). Run them with `$env:QT_QPA_PLATFORM='offscreen'; .\.venv\Scripts\python -m pytest -q tests`.
 
 Unexpected errors are shown with their details and logged in `%TEMP%\parquet-editor-errori.log`.
 

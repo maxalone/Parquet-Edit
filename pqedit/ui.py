@@ -42,7 +42,7 @@ CSV_EXT = (".csv", ".tsv", ".txt", ".tab")
 AUTOSAVE_MS = 30_000
 
 APP_NAME = "Parquet Edit"
-APP_VERSION = "1.4.0"
+APP_VERSION = "1.4.1"
 APP_AUTHOR = "Massimo Camplone"
 APP_SITE = "https://tangram.page"
 PAGE = 256
@@ -900,7 +900,9 @@ class CsvImportDialog(QDialog):
             else:
                 nm = QTableWidgetItem(name)
                 self.table.setItem(i, 2, nm)
-                self.table.setCellWidget(i, 3, TypePicker(pv.types[i]))
+                picker = TypePicker(pv.types[i])
+                self.table.setCellWidget(i, 3, picker)
+                picker.combo.currentIndexChanged.connect(self._fit_types)
             ex = QTableWidgetItem(csvimport.examples(pv.columns[i]))
             ex.setFlags(ro)
             self.table.setItem(i, 4, ex)
@@ -908,6 +910,7 @@ class CsvImportDialog(QDialog):
         self.table.resizeColumnsToContents()
         self.table.setColumnWidth(2, max(self.table.columnWidth(2), 180))
         self.table.setColumnWidth(3, max(self.table.columnWidth(3), 260))
+        self._fit_types()
         self.table.horizontalHeader().setStretchLastSection(True)
         note = tr("Anteprima su {0} righe", fmt_int(pv.rows))
         note += tr(" (il file è più lungo: i tipi sono dedotti da queste)") if pv.truncated else ""
@@ -922,6 +925,12 @@ class CsvImportDialog(QDialog):
             note += (tr(" I valori vengono convertiti nel tipo della colonna di destinazione; le colonne del "
                         "file senza corrispondenza restano NULL."))
         self.note.setText(note)
+
+    def _fit_types(self, *_):
+        """Il tipo decimale aggiunge due caselle: la colonna si allarga per mostrarle."""
+        pickers = [w for w in (self.table.cellWidget(i, 3) for i in range(self.table.rowCount())) if w is not None]
+        if pickers:
+            self.table.setColumnWidth(3, max(self.table.columnWidth(3), *(w.sizeHint().width() + 2 for w in pickers)))
 
     def _sync_target(self, row: int):
         combo = self.table.cellWidget(row, 2)
@@ -984,9 +993,10 @@ class FilterBar(QWidget):
         lay.setContentsMargins(6, 3, 6, 3)
         lay.addWidget(QLabel(tr("Filtro:")))
         self.col = QComboBox()
-        self.col.setMinimumContentsLength(14)
+        self.col.setMinimumContentsLength(max(14, len(tr("Tutte le colonne"))))
         self.col.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.op = QComboBox()
+        self.op.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)      # le voci cambiano con la colonna
         self.value = QLineEdit()
         self.value.setPlaceholderText(tr("valore…  (Invio per filtrare)"))
         self.value.setClearButtonEnabled(True)
@@ -1042,6 +1052,7 @@ class FilterBar(QWidget):
         i = self.op.findData(cur)
         self.op.setCurrentIndex(max(i, 0))
         self.op.blockSignals(False)
+        self.op.setMinimumWidth(self.op.sizeHint().width())     # non si stringe sotto la voce piu' lunga
         self._sync_value()
 
     def _sync_value(self):

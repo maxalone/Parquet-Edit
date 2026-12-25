@@ -155,8 +155,9 @@ class IssuesPanel(QDockWidget):
         hh = self.table.horizontalHeader()
         hh.setStretchLastSection(True)
         hh.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
-        for i, w in enumerate((80, 130, 90, 180)):
-            self.table.setColumnWidth(i, w)
+        kinds = max(self.fontMetrics().horizontalAdvance(kind_label(k)) for k in chatcheck.KINDS) + 24
+        for i, w in enumerate((80, 130, 90, max(180, kinds))):
+            self.table.setColumnWidth(i, max(w, hh.sectionSizeHint(i) + 12))
         lay.addWidget(self.table, 1)
         self.setWidget(box)
         self.kind.currentIndexChanged.connect(lambda _: self._quiet or self.refresh())
