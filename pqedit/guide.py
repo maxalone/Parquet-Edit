@@ -56,13 +56,13 @@ INTRO = {
 TEXTS = {
     "empty_chat": {
         "it": ("Conversazione vuota", "La riga non contiene nessun messaggio: l'AI non ha niente da imparare.",
-               "Premi «{row}». Se la conversazione si è persa e la ritrovi, premi «{fix}» e incollala."),
+               "Premi «{row}». Se la conversazione si è persa e la ritrovi, premi «{fix}» e incollala{here}."),
         "en": ("Empty conversation", "The row has no messages: the AI has nothing to learn from.",
-               "Press “{row}”. If the conversation was lost and you can find it, press “{fix}” and paste it."),
+               "Press “{row}”. If the conversation was lost and you can find it, press “{fix}” and paste it{here}."),
         "es": ("Conversación vacía", "La fila no contiene ningún mensaje: la IA no tiene nada que aprender.",
-               "Pulsa «{row}». Si la conversación se perdió y la encuentras, pulsa «{fix}» y pégala."),
+               "Pulsa «{row}». Si la conversación se perdió y la encuentras, pulsa «{fix}» y pégala{here}."),
         "ru": ("Пустой диалог", "В строке нет ни одного сообщения: ИИ нечему учиться.",
-               "Нажмите «{row}». Если диалог потерялся и вы его нашли, нажмите «{fix}» и вставьте его.")},
+               "Нажмите «{row}». Если диалог потерялся и вы его нашли, нажмите «{fix}» и вставьте его{here}.")},
     "not_json": {
         "it": ("Conversazione illeggibile", "Il testo è interrotto o scritto male: i programmi di addestramento non riescono a leggerlo.",
                "Premi «{fix}» e completa il testo: ogni parentesi e ogni virgoletta aperta va chiusa. Se non si recupera, premi «{row}»."),
@@ -250,7 +250,7 @@ def _names() -> dict:
     """I nomi dei pulsanti come si leggono nell'interfaccia."""
     names = {"fix": tr("Correggi…"), "row": tr("Elimina la riga"), "ignore": tr("Ignora"), "role": tr("Ruolo:"),
              "delete": tr("Elimina messaggio"), "add": tr("Aggiungi sotto"), "up": tr("Sposta su"),
-             "rest": tr("Altri campi del messaggio (JSON):"), "removed": tr("[rimosso]")}
+             "rest": tr("Altri campi del messaggio (JSON):"), "removed": tr("[rimosso]"), "cancel": CANCEL[i18n.language()]}
     return {k: v.rstrip("…:") for k, v in names.items()}
 
 
@@ -258,9 +258,21 @@ _THEN = re.compile(r"(Premi|Press|Pulsa|Нажмите) [«“]\{fix\}[»”](?:
 _FIX = re.compile(r"(?:Premi|Press|Pulsa|Нажмите) [«“]\{fix\}[»”](?:\.| e| and| y| и) ", re.IGNORECASE)
 
 
-def _inside(how: str) -> str:
+# «Elimina la riga» e «Ignora» stanno fuori dalla finestra di correzione: prima la si chiude con Annulla
+_OUT = re.compile(r"(premi|press|pulsa|нажмите) ([«“]\{(?:row|ignore)\}[»”])", re.IGNORECASE)
+_CLOSE_FIRST = {
+    "it": r"\1 «{cancel}» e poi \2 sopra l'elenco dei problemi",
+    "en": r"\1 “{cancel}”, then \2 above the list of issues",
+    "es": r"\1 «{cancel}» y luego \2 encima de la lista de problemas",
+    "ru": r"\1 «{cancel}», а затем \2 над списком проблем",
+}
+HERE = {"it": " qui", "en": " here", "es": " aquí", "ru": " сюда"}
+CANCEL = {"it": "Annulla", "en": "Cancel", "es": "Cancelar", "ru": "Отмена"}      # come nei pulsanti di Qt
+
+
+def _inside(how: str, lang: str) -> str:
     """Le istruzioni per chi ha gia' premuto «Correggi»: partono dal passo dopo."""
-    how = _FIX.sub("", _THEN.sub(r"\1 ", how))
+    how = _OUT.sub(_CLOSE_FIRST[lang], _FIX.sub("", _THEN.sub(r"\1 ", how)))
     return how[0].upper() + how[1:]
 
 
@@ -268,9 +280,9 @@ def explain(code: str, inside: bool = False) -> tuple:
     """(titolo, perche' e' un problema, come si corregge) nella lingua in uso. inside: nella finestra di correzione."""
     title, why, how = TEXTS[code][i18n.language()]
     if inside:
-        how = _inside(how)
+        how = _inside(how, i18n.language())
     names = _names()
-    return title, why, how.format(**names)
+    return title, why, how.format(here=HERE[i18n.language()] if inside else "", **names)
 
 
 def example(code: str) -> str:

@@ -64,7 +64,7 @@ def test_every_issue_has_its_explanation(lang):
     used = set(re.findall(r'add\("\w+", "(\w+)"', src)) | set(re.findall(r'"((?:vector|overlap)_\w+)"', src))
     assert used == set(guide.TEXTS) == set(guide.EXAMPLES) and len(used) == 21
     fields = {f for t in guide.TEXTS.values() for f in re.findall(r"\{(\w+)\}", t["it"][2])}
-    assert fields == set(guide._names())
+    assert fields - {"here"} == set(guide._names()) - {"cancel"}      # questi due servono solo nella finestra
     for code, texts in guide.TEXTS.items():
         assert set(texts) == set(i18n.LANGUAGES)
         assert Counter(re.findall(r"\{\w+\}", texts[lang][2])) == Counter(re.findall(r"\{\w+\}", texts["it"][2])), code
@@ -256,10 +256,52 @@ def test_inside_the_window_the_first_step_is_already_done():
                 outside, inside = guide.explain(code)[2], guide.explain(code, inside=True)[2]
                 assert f"«{fix}»" not in inside and f"“{fix}”" not in inside, (lang, code)
                 assert inside[0].isupper() and len(inside) > 20, (lang, code, inside)
-                assert (inside == outside) == (fix not in outside), (lang, code)
+                assert fix not in outside or inside != outside, (lang, code)
         i18n.set_language("it")
         assert guide.explain("two_in_row", True)[2].startswith("Togli il messaggio di troppo")
         assert guide.explain("system_late", True)[2].startswith("Premi «Sposta su» finché")
         assert guide.explain("unknown_role", True)[2].startswith("In «Ruolo» scegli")
     finally:
         i18n.set_language("it")
+
+
+@pytest.mark.parametrize("lang", list(i18n.LANGUAGES))
+def test_the_window_names_only_its_own_buttons(lang, monkeypatch):
+    """I testi nella finestra citano solo pulsanti e campi che ci sono, oppure dicono di chiuderla prima."""
+    app = QApplication.instance() or QApplication([])
+    old = i18n.language()
+    i18n.set_language(lang)
+    qt = ui.qt_translator(app)
+    if qt:
+        app.installTranslator(qt)
+    try:
+        value = [{"role": "user", "content": "a"}, {"role": "assistant", "content": "b"}]
+        chat = chatui.ConversationDialog(None, "t", value, None, 0, "", lambda t: None)
+        cell = ui.CellDialog(None, core.Column(0, "messages", pa.string(), True), "x")
+
+        def names(d):
+            return {w.text().rstrip("…:") for kind in (ui.QPushButton, ui.QLabel) for w in d.findChildren(kind)}
+        cancel = guide.CANCEL[lang]
+        assert cancel in names(chat) and cancel in names(cell)          # si chiama davvero cosi', nella lingua in uso
+        row, ignore = i18n.tr("Elimina la riga"), i18n.tr("Ignora")
+        assert {row, ignore}.isdisjoint(names(chat) | names(cell))
+        seen = 0
+        for code in guide.TEXTS:
+            if code.startswith("overlap"):          # si risolve solo dall'elenco: la finestra non si apre
+                continue
+            text = guide.explain(code, inside=True)[2]
+            here = names(cell if code.startswith("vector") or code in ("empty_chat", "not_json") else chat)
+            quoted = re.findall("[«“](.+?)[»”]", text)
+            for n, q in enumerate(quoted):
+                if q in (row, ignore):
+                    assert n and quoted[n - 1] == cancel, (code, text)
+                    seen += 1
+                else:
+                    assert q in here or q == i18n.tr("[rimosso]"), (code, q)
+            outside = guide.explain(code)[2]
+            assert f"«{cancel}»" not in outside and f"“{cancel}”" not in outside and "{" not in text + outside
+        assert seen > 8
+    finally:
+        if qt:
+            app.removeTranslator(qt)
+        i18n.set_language(old)
