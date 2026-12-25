@@ -14,6 +14,7 @@ Parquet Edit abre los archivos Apache Parquet en una cuadrícula y permite edita
 - Importación y exportación de JSONL, exportación a CSV
 - Panel de lectura para textos largos y conversaciones; embeddings resumidos
 - Comprobación del dataset: filas duplicadas, valores vacíos, longitudes
+- Comprobación de conversaciones y embeddings: lista de incidencias, con un clic para abrirlas y corregirlas
 - Columna clave opcional, sin NULL ni duplicados
 - Estructuras anidadas (struct, list, map) editables como JSON
 - Guardado atómico con copia .bak, aviso si otro programa cambia el archivo, recuperación tras una interrupción
@@ -26,7 +27,7 @@ Interfaz en español, inglés, italiano y ruso, elegida según el idioma de Wind
 parquet, csv, jsonl, arrow, dataset, editor
 
 ## Novedades de la 1.4.0
-Interfaz en español y en ruso. Los números y las fechas siguen las costumbres de tu país: coma o punto decimal según la configuración de Windows. Desde el menú Ayuda se abre la página de actualizaciones.
+Nueva comprobación para datasets de IA: encuentra roles desordenados, mensajes vacíos, respuestas que faltan, posibles claves y datos personales, embeddings anómalos, y abre cada incidencia en el punto que hay que corregir. Interfaz en español y en ruso. Los números y las fechas siguen las costumbres de tu país: coma o punto decimal según la configuración de Windows. Desde el menú Ayuda se abre la página de actualizaciones.
 
 ## Enlaces
 - Sitio web (en inglés): https://parquetedit.tangram.page/en/

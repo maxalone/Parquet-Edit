@@ -70,6 +70,11 @@ def run() -> int:
         js = os.path.join(d, "prova.jsonl")
         assert jsonl.export(w.store, js).rows == 2, "export JSONL"
         assert jsonl.import_new(js)[0].column("nome").to_pylist() == ["Anna", "Mario"], "import JSONL"
+        # conversazioni ed embedding
+        from . import chatcheck, core as c
+        chat = [{"role": "user", "content": "ciao"}, {"role": "assistant", "content": ""}]
+        found = chatcheck.Checker(c.DataStore.from_table(pa.table({"m": [chat], "e": [[0.0] * 16]}))).run()
+        assert sorted(i.kind for v in found.values() for i in v) == ["empty", "vector"], "controllo conversazioni"
         # copia di recupero
         w.recovery.snapshot(w.store, src, None)
         w.recovery.wait()

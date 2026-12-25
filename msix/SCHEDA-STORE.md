@@ -14,6 +14,7 @@ Parquet Edit apre i file Apache Parquet in una griglia e permette di modificarli
 - Importazione ed esportazione JSONL, esportazione CSV
 - Pannello di lettura per testi lunghi e conversazioni; embedding riassunti
 - Controllo del dataset: righe duplicate, valori vuoti, lunghezze
+- Controllo di conversazioni ed embedding: elenco dei problemi, un clic per aprirli e correggerli
 - Colonna chiave facoltativa, senza NULL né duplicati
 - Strutture annidate (struct, list, map) modificabili come JSON
 - Salvataggio atomico con copia .bak, avviso se un altro programma cambia il file, recupero dopo un'interruzione
@@ -26,7 +27,7 @@ Interfaccia in italiano, inglese, spagnolo e russo, scelta in base alla lingua d
 parquet, csv, jsonl, arrow, dataset, editor
 
 ## Novità della 1.4.0
-Interfaccia anche in spagnolo e russo. I CSV russi di Excel (Windows-1251) si importano senza testi illeggibili. In spagnolo e in russo numeri e date seguono le abitudini del Paese. Dal menu Aiuto si apre la pagina degli aggiornamenti.
+Nuovo controllo per i dataset di AI: trova ruoli fuori ordine, messaggi vuoti, risposte mancanti, possibili chiavi e dati personali, embedding anomali, e apre ogni problema nel punto da correggere. Interfaccia anche in spagnolo e russo. I CSV russi di Excel (Windows-1251) si importano senza testi illeggibili. In spagnolo e in russo numeri e date seguono le abitudini del Paese. Dal menu Aiuto si apre la pagina degli aggiornamenti.
 
 ## Categoria
 Strumenti di sviluppo

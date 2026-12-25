@@ -50,8 +50,17 @@ def _cut(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[:limit] + "\n" + tr("… (altri {0} caratteri)", fmt_int(len(text) - limit))
 
 
-def render(arr, limit: int) -> tuple:
-    """(HTML, riepilogo) del valore di una cella. Tutto il contenuto del file e' trattato come testo semplice."""
+def _marked(text: str, find: str) -> str:
+    """Testo in HTML, con le parti uguali a find evidenziate."""
+    out = html.escape(text)
+    f = html.escape(find)
+    return out.replace(f, f"<span style='background:#ffd36b; color:#000'>{f}</span>") if f else out
+
+
+def render(arr, limit: int, mark: Optional[int] = None, find: str = "") -> tuple:
+    """(HTML, riepilogo) del valore di una cella. Tutto il contenuto del file e' trattato come testo semplice.
+
+    mark: posizione del messaggio da segnalare in una conversazione (ancora "mark"); find: testo da evidenziarvi."""
     if core.is_vector_type(arr.type) and arr.null_count == 0:
         return _render_vector(arr)
     text = core.format_array(arr)[0]
@@ -65,9 +74,13 @@ def render(arr, limit: int) -> tuple:
             value = None
     chat = as_chat(value)
     if chat:
-        body = "".join(f"<p style='margin: 0 0 2px 0'><b>{html.escape(role)}</b></p>"
-                       f"<p style='{PRE}; margin-bottom: 14px'>{html.escape(_cut(content, limit))}</p>"
-                       for role, content in chat[:500])
+        body = ""
+        for i, (role, content) in enumerate(chat[:max(500, (mark or 0) + 1)]):
+            head = f"<b>{html.escape(role)}</b>"
+            if i == mark:
+                head = f"<a name='mark'></a><span style='background:#ffd36b; color:#000'>&nbsp;▶ {head}&nbsp;</span>"
+            shown = _marked(_cut(content, limit), find if i == mark else "")
+            body += f"<p style='margin: 0 0 2px 0'>{head}</p><p style='{PRE}; margin-bottom: 14px'>{shown}</p>"
         return body, tr("conversazione · {0} messaggi · {1} caratteri", fmt_int(len(chat)),
                         fmt_int(sum(len(c) for _, c in chat)))
     if isinstance(value, (dict, list)):
@@ -134,7 +147,7 @@ class ReadingPanel(QDockWidget):
         self.setWidget(box)
         self.setMinimumWidth(260)
 
-    def show_cell(self, store: Optional[core.DataStore], row: int, col: int):
+    def show_cell(self, store: Optional[core.DataStore], row: int, col: int, mark: Optional[tuple] = None):
         if store is None or not (0 <= row < len(store.view) and 0 <= col < len(store.columns)):
             self.head.clear()
             self.body.clear()
@@ -145,9 +158,11 @@ class ReadingPanel(QDockWidget):
         place = tr("riga {0}", fmt_int(row + 1))
         if self.scope.currentData() == "cell":
             c = store.columns[col]
-            body, info = render(store.cell(rid, c), CELL_LIMIT)
+            body, info = render(store.cell(rid, c), CELL_LIMIT, *(mark or ()))
             self.head.setText(f"<b>{html.escape(c.name)}</b> · {place}<br><span style='color:gray'>{info}</span>")
             self.body.setHtml(body)
+            if mark:
+                self.body.scrollToAnchor("mark")
             return
         parts = []
         for i, c in enumerate(store.columns):

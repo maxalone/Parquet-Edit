@@ -114,6 +114,12 @@ Prestazioni: 1 milione di righe con virgola decimale e date italiane si importan
 - **Pannello di lettura (F7).** Mostra per intero la cella o tutta la riga. Le conversazioni `role`/`content` e `from`/`value` sono divise per messaggio.
 - **Embedding.** Le liste di almeno 16 numeri con la virgola compaiono come «vettore · 1.536 valori»; il pannello ne mostra norma, minimo, massimo e media. Il contenuto resta completo in copia, modifica ed esportazione. La ricerca su tutte le colonne li salta.
 - **Controllo del dataset (Ctrl+Maiusc+D).** Conta NULL, testi vuoti, valori distinti e lunghezze, e trova le righe duplicate sulle colonne scelte. Le duplicate si possono mostrare o eliminare.
+- **Controllo di conversazioni ed embedding (Ctrl+Maiusc+K).** Elenca i problemi in un pannello; un clic, o F8, apre la conversazione nel punto giusto.
+  - Conversazioni: ruoli fuori ordine o sconosciuti, messaggi vuoti, risposta finale mancante, chiamate a strumenti incomplete, possibili chiavi API e dati personali (email, telefoni, codici fiscali, IBAN, carte).
+  - Embedding: norma zero, valori NULL, NaN o infiniti, dimensione diversa da quella prevalente nella colonna.
+  - *Confronta con il test* trova le conversazioni, o le sole domande, presenti anche in un altro file Parquet o JSONL.
+  - *Correggi* modifica un messaggio alla volta. I problemi risolti spariscono dall'elenco e tornano con Annulla.
+  - Chiavi e dati personali sono cercati per forma: possono esserci falsi allarmi, da nascondere con *Ignora*, e casi non trovati. Il controllo avviene sul computer, senza rete.
 
 ### Lingua, date e numeri
 
@@ -230,12 +236,13 @@ File di 3 milioni di righe e 4 colonne, macchina virtuale a 2 core:
 - `pqedit/safety.py`, `pqedit/recovery.py`: modifiche esterne, tabelle, copie di recupero.
 - `pqedit/jsonl.py`, `pqedit/quality.py`: JSONL e controllo del dataset.
 - `pqedit/extras.py`: pannello di lettura e finestra di controllo.
+- `pqedit/chatcheck.py`, `pqedit/chatui.py`: controllo di conversazioni ed embedding (senza Qt), elenco dei problemi e correzione.
 - `pqedit/desktop.py`, `linux/`: integrazione con il desktop Linux e creazione dell'AppImage.
 - `pqedit/i18n.py`, `lang_es.py`, `lang_ru.py`: scelta della lingua e testi inglesi, spagnoli e russi.
 - `pqedit/csvimport.py`: importazione CSV (rilevamento del formato, inferenza dei tipi, conversione verificata).
 - `pqedit/ui.py`: interfaccia PySide6.
 - `pqedit/selftest.py`: autodiagnosi dell'eseguibile (`ParquetEditor.exe --selftest`, esito in `%TEMP%\parquet-editor-selftest.log`).
-- `tests/`: 135 test (core, CSV, JSONL, protezione dei dati, lingue, MSIX e interfaccia in modalità offscreen). Si eseguono con `$env:QT_QPA_PLATFORM='offscreen'; .\.venv\Scripts\python -m pytest -q tests`.
+- `tests/`: 240 test (core, CSV, JSONL, protezione dei dati, lingue, MSIX e interfaccia in modalità offscreen). Si eseguono con `$env:QT_QPA_PLATFORM='offscreen'; .\.venv\Scripts\python -m pytest -q tests`.
 
 Gli errori imprevisti vengono mostrati con i dettagli e registrati in `%TEMP%\parquet-editor-errori.log`.
 
@@ -357,6 +364,12 @@ Performance: 1 million rows with decimal commas and Italian dates are imported i
 - **Reading pane (F7).** Shows the whole cell or the whole row. `role`/`content` and `from`/`value` conversations are split by message.
 - **Embeddings.** Lists of at least 16 floating-point numbers appear as "vector · 1,536 values"; the pane shows their norm, minimum, maximum and mean. The content stays complete when you copy, edit or export. Searching all columns skips them.
 - **Dataset check (Ctrl+Shift+D).** Counts NULLs, empty texts, distinct values and lengths, and finds duplicate rows on the columns you choose. Duplicates can be shown or deleted.
+- **Conversation and embedding check (Ctrl+Shift+K).** Lists the issues in a pane; a click, or F8, opens the conversation at the right point.
+  - Conversations: roles out of order or unknown, empty messages, missing final reply, incomplete tool calls, possible API keys and personal data (emails, phone numbers, Italian tax codes, IBANs, cards).
+  - Embeddings: zero norm, NULL, NaN or infinite values, a dimension different from the prevailing one in the column.
+  - *Compare with the test set* finds conversations, or just questions, that are also in another Parquet or JSONL file.
+  - *Fix* edits one message at a time. Solved issues leave the list and come back with Undo.
+  - Keys and personal data are found by their shape: there can be false alarms, which *Ignore* hides, and missed cases. The check runs on your computer, without a network.
 
 ### Language, dates and numbers
 
@@ -473,12 +486,13 @@ File with 3 million rows and 4 columns, on a 2-core virtual machine:
 - `pqedit/safety.py`, `pqedit/recovery.py`: external changes, tables, recovery copies.
 - `pqedit/jsonl.py`, `pqedit/quality.py`: JSONL and dataset check.
 - `pqedit/extras.py`: reading pane and dataset check window.
+- `pqedit/chatcheck.py`, `pqedit/chatui.py`: conversation and embedding checks (without Qt), list of issues and editing.
 - `pqedit/desktop.py`, `linux/`: Linux desktop integration and AppImage creation.
 - `pqedit/i18n.py`, `lang_es.py`, `lang_ru.py`: language selection and English, Spanish and Russian texts.
 - `pqedit/csvimport.py`: CSV import (format detection, type inference, checked conversion).
 - `pqedit/ui.py`: PySide6 interface.
 - `pqedit/selftest.py`: self-diagnosis of the executable (`ParquetEditor.exe --selftest`, result in `%TEMP%\parquet-editor-selftest.log`).
-- `tests/`: 135 tests (core, CSV, JSONL, data protection, languages, MSIX and interface in offscreen mode). Run them with `$env:QT_QPA_PLATFORM='offscreen'; .\.venv\Scripts\python -m pytest -q tests`.
+- `tests/`: 240 tests (core, CSV, JSONL, data protection, languages, MSIX and interface in offscreen mode). Run them with `$env:QT_QPA_PLATFORM='offscreen'; .\.venv\Scripts\python -m pytest -q tests`.
 
 Unexpected errors are shown with their details and logged in `%TEMP%\parquet-editor-errori.log`.
 

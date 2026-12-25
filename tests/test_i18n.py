@@ -49,7 +49,8 @@ def fields(s):
 
 def test_every_text_is_translated():
     used = set()
-    for mod in ("core", "csvimport", "ui", "extras", "jsonl", "quality", "safety", "recovery", "fmt"):
+    for mod in ("core", "csvimport", "ui", "extras", "jsonl", "quality", "safety", "recovery", "fmt",
+                "chatcheck", "chatui"):
         for n in ast.walk(ast.parse(open(os.path.join(ROOT, "pqedit", mod + ".py"), encoding="utf-8").read())):
             if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "tr" and isinstance(n.args[0], ast.Constant):
                 key = n.args[0].value
@@ -343,7 +344,8 @@ def window_texts(tmp_path, monkeypatch):
     csv = csv_file(tmp_path, "1,03/04/2026\n")
     for d in (ui.InfoDialog(w, w.store, p), ui.CsvImportDialog(w, csv, w.store), ui.AddColumnDialog(w, w.store),
               ui.CellDialog(w, w.store.columns[16], '{"a": 1}'), w.find_dialog, w.panel,
-              w.banner, ui.QualityDialog(w, w.store, w.run_task)):
+              w.banner, ui.QualityDialog(w, w.store, w.run_task), w.issues,
+              ui.ConversationDialog(w, "", [{"role": "user", "content": "x"}], None, 0, "", None)):
         seen += [d.windowTitle(), *texts(d)]
     w.close()
     return [s.replace("Lingua / Language", "").replace("Italiano", "") for s in seen if s]

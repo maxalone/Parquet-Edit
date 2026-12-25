@@ -30,7 +30,8 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QGridLayout, QRa
                                QTextBrowser, QToolBar, QToolButton, QToolTip, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from . import core, csvimport, desktop, i18n, jsonl
+from . import chatcheck, core, csvimport, desktop, i18n, jsonl
+from .chatui import ConversationDialog, IssuesPanel, exact_text, json_text, load_text
 from .core import Filter, FILTER_OPS
 from .extras import QualityDialog, ReadingPanel
 from .fmt import _local, fmt_bytes, fmt_int, fmt_num
@@ -149,6 +150,7 @@ class ChangeCommand(QUndoCommand):
 class ParquetModel(QAbstractTableModel):
     errorOccurred = Signal(str)
     contentChanged = Signal()
+    changed = Signal(object)            # modifica applicata o annullata
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -210,6 +212,7 @@ class ParquetModel(QAbstractTableModel):
     def after_change(self, change: core.Change):
         if change.structural:
             self.full_reset()
+            self.changed.emit(change)
             return
         self.version += 1
         cells = change.cells()
@@ -223,6 +226,7 @@ class ParquetModel(QAbstractTableModel):
             self.dataChanged.emit(self.index(int(rows.min()), min(cols)), self.index(int(rows.max()), max(cols)))
         self.headerDataChanged.emit(Qt.Orientation.Horizontal, 0, max(0, self.columnCount() - 1))
         self.contentChanged.emit()
+        self.changed.emit(change)
 
     # ---- accesso ai valori
     def _page(self, col: core.Column, page: int) -> list:
@@ -482,10 +486,11 @@ class CellDialog(QDialog):
         self.edit.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
         if text is not None and core.is_nested(col.type):
             try:
-                text = json.dumps(json.loads(text), ensure_ascii=False, indent=2)
+                text = json_text(json.loads(text))
             except ValueError:
                 pass
-        self.edit.setPlainText(text or "")
+        self.shown = text
+        load_text(self.edit, text)
         self.edit.setPlaceholderText("NULL" if text is None else "")
         lay.addWidget(self.edit)
         hint = QLabel(tr("Formato: {0}", core.type_example(col.type)))
@@ -515,7 +520,7 @@ class CellDialog(QDialog):
 
     def pretty(self):
         try:
-            self.edit.setPlainText(json.dumps(json.loads(self.edit.toPlainText()), ensure_ascii=False, indent=2))
+            self.edit.setPlainText(json_text(json.loads(exact_text(self.edit, self.shown))))
             self.err.clear()
         except ValueError as e:
             self.err.setText(tr("JSON non valido: {0}", e))
@@ -525,7 +530,7 @@ class CellDialog(QDialog):
         super().accept()
 
     def accept(self):
-        text = self.edit.toPlainText()
+        text = exact_text(self.edit, self.shown)
         if core.is_nested(self.col.type):
             try:
                 text = json.dumps(json.loads(text), ensure_ascii=False)
@@ -1210,6 +1215,16 @@ class MainWindow(QMainWindow):
         self.model.modelReset.connect(self._panel_timer.start)
         self.panel.scope.currentIndexChanged.connect(self.update_panel)
         self.panel.visibilityChanged.connect(lambda _: self._panel_timer.start())
+        self._mark = None               # (riga, colonna, messaggio, testo) del problema scelto nell'elenco
+        self.issues = IssuesPanel(self)
+        self.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, self.issues)
+        self.issues.goTo.connect(self.goto_issue)
+        self.issues.fix.connect(self.fix_issue)
+        self.issues.deleteRow.connect(self.delete_issue_row)
+        self.issues.checkRequested.connect(lambda: self.check_chats())
+        self.issues.compareRequested.connect(self.compare_chats)
+        self.model.changed.connect(self.issues.on_change)
+        self.model.modelReset.connect(lambda: self.issues.checker and self.issues.refresh())
         self._autosave = QTimer(self)
         self._autosave.setInterval(AUTOSAVE_MS)
         self._autosave.timeout.connect(self.autosave)
@@ -1228,6 +1243,7 @@ class MainWindow(QMainWindow):
         state = self.settings.value("state")
         if state is not None:
             self.restoreState(state)
+        self.issues.hide()              # vuoto finche' non si esegue il controllo
 
     # ---------------------------------------------------------- azioni
     def _act(self, text, slot, shortcut=None, tip=None, icon=None, on_view=False, checkable=False):
@@ -1262,6 +1278,10 @@ class MainWindow(QMainWindow):
                                         tr("Esporta le righe visibili, un oggetto JSON per riga"))
         self.a_quality = self._act(tr("Controllo del &dataset…"), self.show_quality, "Ctrl+Shift+D",
                                    tr("Righe duplicate, valori vuoti, lunghezze"))
+        self.a_chats = self._act(tr("Controllo di con&versazioni ed embedding…"), lambda: self.check_chats(), "Ctrl+Shift+K",
+                                 tr("Ruoli, messaggi vuoti, risposte mancanti, chiavi, dati personali, embedding anomali"))
+        self.a_next_issue = self._act(tr("Problema successivo"), lambda: self.issues.step(1), "F8")
+        self.a_prev_issue = self._act(tr("Problema precedente"), lambda: self.issues.step(-1), "Shift+F8")
         self.a_key_col = self._act(tr("Colonna c&hiave"), lambda: self.toggle_key(None), None,
                                    tr("Blocca NULL e duplicati nella colonna corrente"))
         self.a_panel = self.panel.toggleViewAction()
@@ -1364,6 +1384,7 @@ class MainWindow(QMainWindow):
         m.addAction(self.a_export_jsonl)
         m.addSeparator()
         m.addAction(self.a_quality)
+        m.addAction(self.a_chats)
         m.addAction(self.a_info)
         m.addSeparator()
         m.addAction(self.a_quit)
@@ -1382,6 +1403,8 @@ class MainWindow(QMainWindow):
             m.addSeparator() if a is None else m.addAction(a)
         m = mb.addMenu(tr("&Vista"))
         m.addAction(self.a_panel)
+        m.addAction(self.a_next_issue)
+        m.addAction(self.a_prev_issue)
         m.addSeparator()
         m.addAction(self.a_focus_filter)
         m.addAction(self.a_reset_view)
@@ -1415,7 +1438,8 @@ class MainWindow(QMainWindow):
 
     def set_enabled_state(self):
         has = self.model.store is not None
-        for a in (self.a_save, self.a_save_as, self.a_export, self.a_export_jsonl, self.a_quality, self.a_key_col, self.a_info, self.a_copy, self.a_copy_h,
+        for a in (self.a_save, self.a_save_as, self.a_export, self.a_export_jsonl, self.a_quality, self.a_chats,
+                  self.a_next_issue, self.a_prev_issue, self.a_key_col, self.a_info, self.a_copy, self.a_copy_h,
                   self.a_paste, self.a_null, self.a_edit_dlg, self.a_find, self.a_find_next, self.a_find_prev,
                   self.a_goto, self.a_ins_below, self.a_ins_above, self.a_dup, self.a_del_rows,
                   self.a_sort_perm, self.a_add_col, self.a_ren_col, self.a_cast_col, self.a_del_col,
@@ -1620,6 +1644,9 @@ class MainWindow(QMainWindow):
         self.undo.clear()
         self._widths = {}
         self._saved_pos = None
+        self._mark = None
+        self.issues.clear()
+        self.issues.hide()
         self._loading = True
         try:
             self.model.set_store(store)
@@ -1863,7 +1890,100 @@ class MainWindow(QMainWindow):
     def update_panel(self, *_):
         if self.panel.isVisible():
             cur = self.view.currentIndex()
-            self.panel.show_cell(self.store, cur.row(), cur.column())
+            mark = None
+            if self._mark and cur.isValid():
+                here = self.model.row_id(cur.row()), self.model.column(cur.column()).key
+                mark = self._mark[2:] if here == self._mark[:2] else None
+            self.panel.show_cell(self.store, cur.row(), cur.column(), mark)
+
+    # ---------------------------------------------------------- conversazioni
+    def check_chats(self, reference=None):
+        st = self.store
+        if st is None:
+            return
+        if reference is None and self.issues.checker:       # "Ricontrolla" mantiene il file di confronto
+            reference = self.issues.checker.reference
+
+        def work(p):
+            checker = chatcheck.Checker(st, reference)
+            return checker, checker.run(progress=p) if checker.keys else {}
+        ok, res = self.run_task(tr("Controllo di conversazioni ed embedding…"), work)
+        if ok and not res[0].keys:
+            QMessageBox.information(self, APP_NAME, tr(
+                "Nessuna colonna contiene conversazioni o embedding.\n\nLe conversazioni hanno messaggi con i campi role e "
+                "content, oppure from e value, in una lista o come testo JSON. Gli embedding sono liste di almeno 16 "
+                "numeri con la virgola."))
+        elif ok:
+            self._mark = None
+            self.issues.set_result(*res)
+            self.issues.show()
+            self.issues.raise_()
+
+    def compare_chats(self):
+        start = self.settings.value("last_dir", os.path.expanduser("~"))
+        path, _ = QFileDialog.getOpenFileName(self, tr("Scegli il file di test"), start,
+                                              tr("Parquet e JSONL (*.parquet *.parq *.pq *.jsonl *.ndjson *.json);;"
+                                                 "Tutti i file (*)"))
+        if not path:
+            return
+        ok, ref = self.run_task(tr("Lettura di {0}…", os.path.basename(path)),
+                                lambda p: chatcheck.Reference.load(path, p))
+        if ok:
+            self.check_chats(ref)
+
+    def goto_issue(self, issue):
+        """Mostra la conversazione nel punto del problema."""
+        st = self.store
+        row, ci = np.nonzero(st.view == issue.row_id)[0], st.col_index(issue.col_key)
+        if ci < 0:
+            return
+        if not len(row):
+            self.clear_filter()
+            row = np.nonzero(st.view == issue.row_id)[0]
+            if not len(row):
+                return
+            self.status(tr("Filtro tolto per mostrare la riga {0}.", fmt_int(int(row[0]) + 1)))
+        self._mark = (issue.row_id, issue.col_key, issue.message, issue.find)
+        self.panel.scope.setCurrentIndex(0)
+        self.panel.show()
+        idx = self.model.index(int(row[0]), ci)
+        self.view.setCurrentIndex(idx)
+        self.view.scrollTo(idx, QAbstractItemView.ScrollHint.PositionAtCenter)
+        self._panel_timer.start()
+
+    def fix_issue(self, issue):
+        """Apre la correzione; a problema risolto passa a quello che ne prende il posto nell'elenco."""
+        st, col = self.store, self.store.col(issue.col_key)
+        if col is None or st.read_only or issue.kind == "overlap":
+            return
+        self.goto_issue(issue)
+        idx = self.view.currentIndex()
+        text = core.edit_text(st.cell(issue.row_id, col))
+        try:
+            value = json.loads(text or "null")
+        except (ValueError, RecursionError):
+            value = None
+        if not (isinstance(value, list) and value and all(isinstance(m, dict) for m in value)):
+            self.edit_in_dialog(idx)            # non e' una conversazione: resta la modifica come testo
+        else:
+            dlg = ConversationDialog(self, tr("Correggi la conversazione · riga {0}", fmt_int(idx.row() + 1)), value, text,
+                                     issue.message or 0, issue.find,
+                                     lambda t: core.parse_value(t, col.type, col.nullable), issue.detail)
+            if dlg.exec() != QDialog.DialogCode.Accepted or dlg.result_arr is None or dlg.msgs == value:
+                return
+            if not self.model.push(core.CellsChange(st, [(issue.row_id, col.key, dlg.result_arr)]),
+                                   tr("Modifica «{0}»", col.name)):
+                return
+        now = self.issues.current()
+        if now is not None and now.ident() != issue.ident():
+            self.goto_issue(now)
+
+    def delete_issue_row(self, issue):
+        if self.model.push(core.RowsDelete(self.store, np.asarray([issue.row_id])), tr("Elimina righe")):
+            self.status(tr("Eliminate {0} righe (Ctrl+Z per annullare)", 1))
+            now = self.issues.current()
+            if now is not None:
+                self.goto_issue(now)
 
     # ---------------------------------------------------------- tabelle e modifiche esterne
     def edit_copy(self):
@@ -2680,6 +2800,8 @@ class MainWindow(QMainWindow):
                 ("Ctrl+G", tr("Vai alla riga")),
                 ("F7", tr("Pannello di lettura: cella o riga intera")),
                 ("Ctrl+Shift+D", tr("Controllo del dataset: duplicati, vuoti, lunghezze")),
+                ("Ctrl+Shift+K", tr("Controllo di conversazioni ed embedding: elenco dei problemi")),
+                ("F8 / Shift+F8", tr("Problema successivo / precedente")),
                 ("Ctrl+P", tr("Profilo della colonna")),
                 ("Ctrl+I", tr("Informazioni sul file (schema, compressione, metadati)")),
                 (tr("Ctrl+Spazio / Maiusc+Spazio"), tr("Seleziona colonna / riga"))]
