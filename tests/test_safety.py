@@ -223,7 +223,7 @@ w.insert_rows(False)
 w.autosave()
 w.recovery.wait()
 assert not w.recovery.error, w.recovery.error
-os._exit(9)        # crash: nessuna chiusura ordinata
+os.kill(os.getpid(), 9)        # terminazione forzata: su Windows os._exit scarica le DLL e puo' fallire
 """
 
 
@@ -234,7 +234,7 @@ def test_recovery_after_a_real_crash(app, tmp_path, monkeypatch):     # noqa: F8
     pq.write_table(t, p, compression="zstd")
     r = subprocess.run([sys.executable, "-c", textwrap.dedent(CRASH.format(root=ROOT, rec=rec, path=p))],
                        capture_output=True, text=True, timeout=60)
-    assert r.returncode == 9, r.stderr
+    assert r.returncode in (9, -9), r.stderr       # Windows, Linux
     assert pq.read_table(p)["nome"][0].as_py() == "Nome 0"
     monkeypatch.setattr(ui.MainWindow, "SETTINGS", ("ParquetEditorTest", "ParquetEditorTest"))
     monkeypatch.setattr(ui.MainWindow, "RECOVERY_DIR", rec)
