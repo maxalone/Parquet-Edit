@@ -671,7 +671,8 @@ EN = {
     "Embedding anomalo": "Abnormal embedding",
     "Chiave o token": "Key or token",
     "Dato personale": "Personal data",
-    "In comune con il test": "Shared with the test set",
+    "Presente anche in un altro file":
+        "Also in another file",
     "Possibile email: {0}": "Possible email: {0}",
     "Possibile telefono: {0}": "Possible phone number: {0}",
     "Possibile codice fiscale: {0}": "Possible Italian tax code: {0}",
@@ -713,7 +714,8 @@ EN = {
     "Prima premi «{0}» nella scheda Controlli.": "First press “{0}” in the Checks tab.",
     "Prima scegli un problema nell'elenco in basso.": "Select an issue in the list below first.",
     "Il file è in sola lettura: usa «Modifica una copia».": "The file is read-only: use “Edit a copy”.",
-    "La conversazione è anche nel test: si può eliminare la riga.": "The conversation is also in the test set: you can delete the row.",
+    "La conversazione è anche nell'altro file: si può eliminare la riga.":
+        "The conversation is also in the other file: you can delete the row.",
     "Nessun problema nell'elenco.": "No issues in the list.",
     "Nel file non ci sono conversazioni da confrontare.": "The file has no conversations to compare.",
     "[rimosso]": "[removed]",
@@ -733,9 +735,10 @@ EN = {
     "Ignora": "Ignore",
     "Nasconde la segnalazione fino al prossimo controllo": "Hides the issue until the next check",
     "Elimina la riga": "Delete the row",
-    "Confronta con il test…": "Compare with the test set…",
-    "Cerca le conversazioni presenti anche in un altro file, per esempio il test":
-        "Finds conversations that are also in another file, such as the test set",
+    "Cerca doppioni in un altro file…":
+        "Find duplicates in another file…",
+    "Trova le conversazioni di questo file che ci sono anche in un altro: file di addestramento e file di test non devono averne in comune.\nPer i doppioni dentro questo file usa «{0}».":
+        "Finds the conversations of this file that are also in another one: training and test files must not share any.\nFor duplicates inside this file use “{0}”.",
     "Ricontrolla tutto": "Check everything again",
     "Tutti ({0})": "All ({0})",
     "Problemi: {0}, in {1} righe su {2}.": "Issues: {0}, in {1} of {2} rows.",
@@ -762,7 +765,8 @@ EN = {
     "Controllo di conversazioni ed embedding…": "Checking conversations and embeddings…",
     "Controllo di conversazioni ed embedding: elenco dei problemi":
         "Check conversations and embeddings: list of issues",
-    "Scegli il file di test": "Choose the test file",
+    "Scegli il file in cui cercare i doppioni":
+        "Choose the file to search for duplicates",
     "Parquet e JSONL (*.parquet *.parq *.pq *.jsonl *.ndjson *.json);;Tutti i file (*)":
         "Parquet and JSONL (*.parquet *.parq *.pq *.jsonl *.ndjson *.json);;All files (*)",
     "Lettura di {0}…": "Reading {0}…",

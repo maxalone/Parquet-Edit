@@ -635,7 +635,8 @@ ES = {
     "Embedding anomalo": "Embedding anómalo",
     "Chiave o token": "Clave o token",
     "Dato personale": "Dato personal",
-    "In comune con il test": "En común con el test",
+    "Presente anche in un altro file":
+        "También en otro archivo",
     "Possibile email: {0}": "Posible correo electrónico: {0}",
     "Possibile telefono: {0}": "Posible teléfono: {0}",
     "Possibile codice fiscale: {0}": "Posible código fiscal italiano: {0}",
@@ -678,7 +679,8 @@ ES = {
     "Prima premi «{0}» nella scheda Controlli.": "Primero pulsa «{0}» en la pestaña Comprobaciones.",
     "Prima scegli un problema nell'elenco in basso.": "Primero elige un problema en la lista de abajo.",
     "Il file è in sola lettura: usa «Modifica una copia».": "El archivo es de solo lectura: usa «Editar una copia».",
-    "La conversazione è anche nel test: si può eliminare la riga.": "La conversación también está en el archivo de prueba: se puede eliminar la fila.",
+    "La conversazione è anche nell'altro file: si può eliminare la riga.":
+        "La conversación también está en el otro archivo: se puede eliminar la fila.",
     "Nessun problema nell'elenco.": "No hay problemas en la lista.",
     "Nel file non ci sono conversazioni da confrontare.": "El archivo no tiene conversaciones que comparar.",
     "[rimosso]": "[eliminado]",
@@ -698,9 +700,10 @@ ES = {
     "Ignora": "Ignorar",
     "Nasconde la segnalazione fino al prossimo controllo": "Oculta la incidencia hasta la próxima comprobación",
     "Elimina la riga": "Eliminar la fila",
-    "Confronta con il test…": "Comparar con el test…",
-    "Cerca le conversazioni presenti anche in un altro file, per esempio il test":
-        "Busca las conversaciones presentes también en otro archivo, por ejemplo el test",
+    "Cerca doppioni in un altro file…":
+        "Buscar duplicados en otro archivo…",
+    "Trova le conversazioni di questo file che ci sono anche in un altro: file di addestramento e file di test non devono averne in comune.\nPer i doppioni dentro questo file usa «{0}».":
+        "Encuentra las conversaciones de este archivo que también están en otro: los archivos de entrenamiento y de prueba no deben tener ninguna en común.\nPara los duplicados dentro de este archivo usa «{0}».",
     "Ricontrolla tutto": "Comprobar todo de nuevo",
     "Tutti ({0})": "Todas ({0})",
     "Problemi: {0}, in {1} righe su {2}.": "Incidencias: {0}, en {1} de {2} filas.",
@@ -727,7 +730,8 @@ ES = {
     "Controllo di conversazioni ed embedding…": "Comprobando conversaciones y embeddings…",
     "Controllo di conversazioni ed embedding: elenco dei problemi":
         "Comprobar conversaciones y embeddings: lista de incidencias",
-    "Scegli il file di test": "Elige el archivo de test",
+    "Scegli il file in cui cercare i doppioni":
+        "Elige el archivo en el que buscar los duplicados",
     "Parquet e JSONL (*.parquet *.parq *.pq *.jsonl *.ndjson *.json);;Tutti i file (*)":
         "Parquet y JSONL (*.parquet *.parq *.pq *.jsonl *.ndjson *.json);;Todos los archivos (*)",
     "Lettura di {0}…": "Leyendo {0}…",

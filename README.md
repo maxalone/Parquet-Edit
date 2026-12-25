@@ -117,7 +117,7 @@ Prestazioni: 1 milione di righe con virgola decimale e date italiane si importan
 - **Controllo di conversazioni ed embedding (Ctrl+Maiusc+K).** Elenca i problemi in un pannello; un clic, o F8, apre la conversazione nel punto giusto.
   - Conversazioni: ruoli fuori ordine o sconosciuti, messaggi vuoti, risposta finale mancante, chiamate a strumenti incomplete, possibili chiavi API e dati personali (email, telefoni, codici fiscali, IBAN, carte).
   - Embedding: norma zero, valori NULL, NaN o infiniti, dimensione diversa da quella prevalente nella colonna.
-  - *Confronta con il test* trova le conversazioni, o le sole domande, presenti anche in un altro file Parquet o JSONL.
+  - *Cerca doppioni in un altro file* trova le conversazioni, o le sole domande, presenti anche in un altro file Parquet o JSONL: file di addestramento e file di test non devono averne in comune.
   - Per ogni problema il pannello spiega perché è un problema e come si corregge. *Aiuto → Guida ai problemi* li elenca tutti, con un esempio.
   - *Correggi* modifica un messaggio alla volta. Dove la soluzione è una sola la propone con un pulsante: ruolo scritto male, istruzioni fuori posto, chiave o dato personale. La modifica vale solo dopo OK. I problemi risolti spariscono dall'elenco e tornano con Annulla.
   - Chiavi e dati personali sono cercati per forma: possono esserci falsi allarmi, da nascondere con *Ignora*, e casi non trovati. Il controllo avviene sul computer, senza rete.
@@ -373,7 +373,7 @@ Performance: 1 million rows with decimal commas and Italian dates are imported i
 - **Conversation and embedding check (Ctrl+Shift+K).** Lists the issues in a pane; a click, or F8, opens the conversation at the right point.
   - Conversations: roles out of order or unknown, empty messages, missing final reply, incomplete tool calls, possible API keys and personal data (emails, phone numbers, Italian tax codes, IBANs, cards).
   - Embeddings: zero norm, NULL, NaN or infinite values, a dimension different from the prevailing one in the column.
-  - *Compare with the test set* finds conversations, or just questions, that are also in another Parquet or JSONL file.
+  - *Find duplicates in another file* finds conversations, or just questions, that are also in another Parquet or JSONL file: training and test files must not share any.
   - For each issue the pane explains why it is a problem and how to fix it. *Help → Issue guide* lists them all, with an example.
   - *Fix* edits one message at a time. Where there is only one solution it suggests it with a button: misspelled role, misplaced instructions, key or personal data. The change applies only after OK. Solved issues leave the list and come back with Undo.
   - Keys and personal data are found by their shape: there can be false alarms, which *Ignore* hides, and missed cases. The check runs on your computer, without a network.

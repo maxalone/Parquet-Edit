@@ -32,7 +32,7 @@ KINDS = ("roles", "empty", "answer", "tools", "format", "vector", "secret", "per
 def kind_label(kind: str) -> str:
     return {"roles": tr("Ordine dei ruoli"), "empty": tr("Messaggio vuoto"), "answer": tr("Risposta mancante"),
             "tools": tr("Chiamata a strumento"), "format": tr("Formato"), "vector": tr("Embedding anomalo"), "secret": tr("Chiave o token"),
-            "personal": tr("Dato personale"), "overlap": tr("In comune con il test")}[kind]
+            "personal": tr("Dato personale"), "overlap": tr("Presente anche in un altro file")}[kind]
 
 
 @dataclass(frozen=True)

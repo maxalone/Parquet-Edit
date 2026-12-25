@@ -224,3 +224,16 @@ def test_no_button_is_hidden_when_narrow(tmp_path, monkeypatch, lang):
     finally:
         w.close()
         i18n.set_language("it")
+
+
+@pytest.mark.parametrize("lang", list(i18n.LANGUAGES))
+def test_duplicates_here_and_in_another_file_are_told_apart(lang):
+    old = i18n.language()
+    i18n.set_language(lang)
+    try:
+        from pqedit.chatui import compare_tip
+        here, other = icons.name("quality"), icons.name("compare")
+        assert here in compare_tip() and here != other
+        assert i18n.tr("Cerca doppioni in un altro file…").rstrip("…") == other      # stesso nome nella scheda e nel pannello
+    finally:
+        i18n.set_language(old)

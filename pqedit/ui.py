@@ -31,7 +31,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QGridLayout, QRa
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from . import chatcheck, core, csvimport, desktop, i18n, icons, jsonl
-from .chatui import ConversationDialog, GuideDialog, HelpBox, IssuesPanel, NoticeBar, exact_text, json_text, load_text
+from .chatui import ConversationDialog, GuideDialog, HelpBox, IssuesPanel, NoticeBar, compare_tip, exact_text, json_text, load_text
 from .core import Filter, FILTER_OPS
 from .extras import QualityDialog, ReadingPanel
 from .fmt import _local, fmt_bytes, fmt_int, fmt_num
@@ -1305,8 +1305,7 @@ class MainWindow(QMainWindow):
                                    tr("Righe duplicate, valori vuoti, lunghezze"))
         self.a_chats = self._act(tr("Controllo di con&versazioni ed embedding…"), lambda: self.check_chats(), "Ctrl+Shift+K",
                                  tr("Ruoli, messaggi vuoti, risposte mancanti, chiavi, dati personali, embedding anomali"))
-        self.a_compare = self._act(tr("Confronta con il test…"), self.compare_chats, None,
-                                   tr("Cerca le conversazioni presenti anche in un altro file, per esempio il test"))
+        self.a_compare = self._act(tr("Cerca doppioni in un altro file…"), self.compare_chats, None, compare_tip())
         self.a_recheck = self._act(tr("Ricontrolla tutto"), lambda: self.check_chats())
         self.a_fix = self._act(tr("Correggi…"), self.issues.b_fix.click)
         self.a_ignore = self._act(tr("Ignora"), self.issues.b_ignore.click)
@@ -2018,7 +2017,7 @@ class MainWindow(QMainWindow):
 
     def compare_chats(self):
         start = self.settings.value("last_dir", os.path.expanduser("~"))
-        path, _ = QFileDialog.getOpenFileName(self, tr("Scegli il file di test"), start,
+        path, _ = QFileDialog.getOpenFileName(self, tr("Scegli il file in cui cercare i doppioni"), start,
                                               tr("Parquet e JSONL (*.parquet *.parq *.pq *.jsonl *.ndjson *.json);;"
                                                  "Tutti i file (*)"))
         if not path:

@@ -632,7 +632,8 @@ RU = {
     "Embedding anomalo": "Аномальный эмбеддинг",
     "Chiave o token": "Ключ или токен",
     "Dato personale": "Личные данные",
-    "In comune con il test": "Есть в тестовом наборе",
+    "Presente anche in un altro file":
+        "Есть и в другом файле",
     "Possibile email: {0}": "Возможный адрес почты: {0}",
     "Possibile telefono: {0}": "Возможный телефон: {0}",
     "Possibile codice fiscale: {0}": "Возможный итальянский налоговый код: {0}",
@@ -673,7 +674,8 @@ RU = {
     "Prima premi «{0}» nella scheda Controlli.": "Сначала нажмите «{0}» на вкладке «Проверки».",
     "Prima scegli un problema nell'elenco in basso.": "Сначала выберите проблему в списке внизу.",
     "Il file è in sola lettura: usa «Modifica una copia».": "Файл открыт только для чтения: используйте «Изменить копию».",
-    "La conversazione è anche nel test: si può eliminare la riga.": "Этот диалог есть и в тестовом файле: строку можно удалить.",
+    "La conversazione è anche nell'altro file: si può eliminare la riga.":
+        "Этот диалог есть и в другом файле: строку можно удалить.",
     "Nessun problema nell'elenco.": "В списке нет проблем.",
     "Nel file non ci sono conversazioni da confrontare.": "В файле нет диалогов для сравнения.",
     "[rimosso]": "[удалено]",
@@ -693,9 +695,10 @@ RU = {
     "Ignora": "Игнорировать",
     "Nasconde la segnalazione fino al prossimo controllo": "Скрывает проблему до следующей проверки",
     "Elimina la riga": "Удалить строку",
-    "Confronta con il test…": "Сравнить с тестовым набором…",
-    "Cerca le conversazioni presenti anche in un altro file, per esempio il test":
-        "Ищет диалоги, которые есть и в другом файле, например в тестовом наборе",
+    "Cerca doppioni in un altro file…":
+        "Найти повторы в другом файле…",
+    "Trova le conversazioni di questo file che ci sono anche in un altro: file di addestramento e file di test non devono averne in comune.\nPer i doppioni dentro questo file usa «{0}».":
+        "Находит диалоги этого файла, которые есть и в другом: в обучающем и тестовом файлах не должно быть общих диалогов.\nДля повторов внутри этого файла есть «{0}».",
     "Ricontrolla tutto": "Проверить всё заново",
     "Tutti ({0})": "Все ({0})",
     "Problemi: {0}, in {1} righe su {2}.": "Проблем: {0}, строк с проблемами: {1} из {2}.",
@@ -722,7 +725,8 @@ RU = {
     "Problema successivo / precedente": "Следующая / предыдущая проблема",
     "Controllo di conversazioni ed embedding…": "Проверка диалогов и эмбеддингов…",
     "Controllo di conversazioni ed embedding: elenco dei problemi": "Проверка диалогов и эмбеддингов: список проблем",
-    "Scegli il file di test": "Выберите тестовый файл",
+    "Scegli il file in cui cercare i doppioni":
+        "Выберите файл, в котором искать повторы",
     "Parquet e JSONL (*.parquet *.parq *.pq *.jsonl *.ndjson *.json);;Tutti i file (*)":
         "Parquet и JSONL (*.parquet *.parq *.pq *.jsonl *.ndjson *.json);;Все файлы (*)",
     "Lettura di {0}…": "Чтение {0}…",

@@ -225,6 +225,11 @@ class IssueModel(QAbstractTableModel):
         return None
 
 
+def compare_tip() -> str:
+    return tr("Trova le conversazioni di questo file che ci sono anche in un altro: file di addestramento e file di test non devono averne in comune.\n"
+              "Per i doppioni dentro questo file usa «{0}».", icons.name("quality"))
+
+
 class IssuesPanel(QDockWidget):
     goTo = Signal(object)
     fix = Signal(object)
@@ -260,8 +265,8 @@ class IssuesPanel(QDockWidget):
         self.b_ignore = QPushButton(tr("Ignora"))
         self.b_ignore.setToolTip(tr("Nasconde la segnalazione fino al prossimo controllo"))
         self.b_delete = QPushButton(tr("Elimina la riga"))
-        self.b_compare = QPushButton(tr("Confronta con il test…"))
-        self.b_compare.setToolTip(tr("Cerca le conversazioni presenti anche in un altro file, per esempio il test"))
+        self.b_compare = QPushButton(tr("Cerca doppioni in un altro file…"))
+        self.b_compare.setToolTip(compare_tip())
         self.b_check = QPushButton(tr("Ricontrolla tutto"))
         for b in (self.b_ignore, self.b_delete):
             top.addWidget(b)
@@ -461,7 +466,7 @@ class IssuesPanel(QDockWidget):
         choose = "" if it else tr("Prima scegli un problema nell'elenco in basso.")
         edit = choose or (tr("Il file è in sola lettura: usa «Modifica una copia».") if st.read_only else "")
         overlap = it is not None and it.kind == "overlap"
-        return {"fix": edit or (tr("La conversazione è anche nel test: si può eliminare la riga.") if overlap else ""),
+        return {"fix": edit or (tr("La conversazione è anche nell'altro file: si può eliminare la riga.") if overlap else ""),
                 "ignore": choose, "delete": edit, "check": "",
                 "step": "" if self.model.items else tr("Nessun problema nell'elenco."),
                 "compare": "" if self.checker.chats else tr("Nel file non ci sono conversazioni da confrontare.")}
