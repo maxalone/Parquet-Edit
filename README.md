@@ -25,7 +25,7 @@ chmod +x ParquetEdit-*.AppImage && ./ParquetEdit-*.AppImage
 ```
 
 - Richiede un processore x86_64 e glibc 2.35 o successiva: Ubuntu 22.04, Linux Mint 21, Debian 12, Fedora 36 e versioni più recenti. Funziona con X11 e Wayland.
-- *Aiuto → Mostra nel menu delle applicazioni* (oppure `--install`) aggiunge la voce di menu e apre i `.parquet` con un doppio clic. La stessa voce, o `--uninstall`, la toglie.
+- *Aiuto → Menu delle applicazioni* (oppure `--install`) aggiunge la voce di menu e apre i `.parquet` con un doppio clic. La stessa voce, o `--uninstall`, la toglie.
 - Se il sistema non può montare l'AppImage (FUSE assente), avvialo con `--appimage-extract-and-run`.
 - Salvando attraverso un link simbolico viene aggiornato il file a cui punta. Permessi e gruppo del file si mantengono; un file in sola lettura non viene sostituito.
 - L'AppImage non si aggiorna da solo: *Aiuto → Verifica aggiornamenti…* apre la pagina dell'ultima versione.
@@ -103,7 +103,7 @@ Prestazioni: 1 milione di righe con virgola decimale e date italiane si importan
 - **Modifiche esterne.** Se un altro programma riscrive il file mentre è aperto, l'editor avvisa e non lo sovrascrive senza conferma. Se si sceglie di sovrascrivere, la versione dell'altro programma resta in `nome.parquet.external.bak`.
 - **Tabelle Delta, Iceberg e Hudi.** I loro file si aprono in sola lettura, perché modificarli può danneggiare la tabella. *Modifica una copia* permette di lavorarci fuori dalla tabella. L'editor rifiuta anche di salvare un file dentro la cartella di una tabella. Il riconoscimento si basa sulle cartelle (`_delta_log`, `.hoodie`, `metadata/*.metadata.json`) e sui metadati del file.
 - **Copia `.bak`.** Contiene il file com'era all'apertura: i salvataggi successivi della stessa sessione non la toccano.
-- **Recupero dopo un'interruzione.** Ogni 30 secondi, se ci sono modifiche nuove, ne viene scritta una copia in `%LOCALAPPDATA%\ParquetEditor\recovery`. Se l'app si chiude in modo anomalo, al riavvio propone di recuperarle. La copia viene eliminata quando si salva o si scartano le modifiche. Contiene i dati in chiaro: si disattiva dal menu File. La cronologia di Annulla non viene recuperata.
+- **Recupero dopo un'interruzione.** Ogni 30 secondi, se ci sono modifiche nuove, ne viene scritta una copia in `%LOCALAPPDATA%\ParquetEditor\recovery`. Se l'app si chiude in modo anomalo, al riavvio propone di recuperarle. La copia viene eliminata quando si salva o si scartano le modifiche. Contiene i dati in chiaro: si disattiva dalla scheda File. La cronologia di Annulla non viene recuperata.
 - **Colonna chiave.** *Colonne → Colonna chiave* fa rifiutare NULL e duplicati in quella colonna. Le righe nuove possono restare senza chiave fino al salvataggio. Parquet non prevede chiavi: la scelta è ricordata nelle preferenze, non nel file.
 
 ### Dataset per l'AI
@@ -176,13 +176,13 @@ I testi inglesi sono in `pqedit/i18n.py`, quelli spagnoli e russi in `pqedit/lan
 - Un singolo valore incollato su più celle le riempie tutte.
 - Se l'incolla supera la fine della tabella, propone di aggiungere le righe mancanti. Se un valore incollato non è valido, l'incolla viene annullato per intero, con l'elenco degli errori.
 
-**Menu e pulsanti**
-- Ogni funzione ha una voce di menu e un pulsante con il nome, nella scheda della barra che si chiama come il menu. Se un pulsante è spento, il suggerimento dice perché.
-- Il menu *Controlli* riunisce i controlli del dataset, delle conversazioni e degli embedding, e i comandi per correggere.
+**Schede e pulsanti**
+- Il menu è una fila di schede: ognuna mostra i suoi pulsanti, con icona e nome. Ogni funzione ha il suo. Se un pulsante è spento, il suggerimento dice perché.
+- La scheda *Controlli* riunisce i controlli del dataset, delle conversazioni e degli embedding, e i comandi per correggere.
 
 **Analisi**
 - Clic sull'intestazione per ordinare (crescente, decrescente, nessuno). Il testo è ordinato senza distinzione maiuscole/minuscole.
-- Filtri per colonna: contiene, =, ≠, >, ≥, <, ≤, è NULL. Dal menu *Vista* o con il clic destro: *Filtra per questo valore* / *Escludi questo valore*.
+- Filtri per colonna: contiene, =, ≠, >, ≥, <, ≤, è NULL. Dalla scheda *Vista* o con il clic destro: *Filtra per questo valore* / *Escludi questo valore*.
 - Trova e sostituisci. La sostituzione agisce sulle sole righe visibili e solo sulle colonne di testo.
 - Nella barra di stato: somma, media, minimo e massimo della selezione, come in Excel.
 - *Profilo colonna* mostra valori distinti, minimo, massimo e valori più frequenti.
@@ -196,7 +196,7 @@ I testi inglesi sono in `pqedit/i18n.py`, quelli spagnoli e russi in `pqedit/lan
 Parquet non si modifica sul posto: a ogni salvataggio il file viene riscritto per intero. Il salvataggio è atomico:
 1. scrittura in un file temporaneo nella stessa cartella;
 2. rilettura per verificare il numero di righe;
-3. copia del file com'era all'apertura in `nome.parquet.bak` (disattivabile dal menu File);
+3. copia del file com'era all'apertura in `nome.parquet.bak` (disattivabile dalla scheda File);
 4. sostituzione del file.
 
 Se qualcosa fallisce, l'originale non viene toccato. Se il file è aperto in un altro programma (Power BI, Excel, …) l'editor lo segnala invece di corrompere qualcosa.
@@ -280,7 +280,7 @@ chmod +x ParquetEdit-*.AppImage && ./ParquetEdit-*.AppImage
 ```
 
 - Needs an x86_64 processor and glibc 2.35 or later: Ubuntu 22.04, Linux Mint 21, Debian 12, Fedora 36 and newer. Works on X11 and Wayland.
-- *Help → Show in the applications menu* (or `--install`) adds the menu entry and opens `.parquet` files with a double click. The same item, or `--uninstall`, removes it.
+- *Help → Applications menu* (or `--install`) adds the menu entry and opens `.parquet` files with a double click. The same item, or `--uninstall`, removes it.
 - If the system cannot mount the AppImage (no FUSE), start it with `--appimage-extract-and-run`.
 - Saving through a symbolic link updates the file it points to. The file's permissions and group are kept, and a read-only file is not replaced.
 - The AppImage does not update itself: *Help → Check for updates…* opens the page of the latest version.
@@ -358,7 +358,7 @@ Performance: 1 million rows with decimal commas and Italian dates are imported i
 - **External changes.** If another program rewrites the file while it is open, the editor warns you and does not overwrite it without confirmation. If you choose to overwrite it, the other program's version is kept in `name.parquet.external.bak`.
 - **Delta, Iceberg and Hudi tables.** Their files open read-only, because editing them can damage the table. *Edit a copy* lets you work on them outside the table. The editor also refuses to save a file inside a table's folder. Detection is based on folders (`_delta_log`, `.hoodie`, `metadata/*.metadata.json`) and on the file's metadata.
 - **`.bak` copy.** It holds the file as it was when opened: later saves in the same session do not touch it.
-- **Recovery after a crash.** Every 30 seconds, if there are new changes, a copy is written to `%LOCALAPPDATA%\ParquetEditor\recovery`. If the app closes unexpectedly, it offers to recover them at the next start. The copy is deleted when you save or discard the changes. It holds the data unencrypted: you can turn it off in the File menu. The Undo history is not recovered.
+- **Recovery after a crash.** Every 30 seconds, if there are new changes, a copy is written to `%LOCALAPPDATA%\ParquetEditor\recovery`. If the app closes unexpectedly, it offers to recover them at the next start. The copy is deleted when you save or discard the changes. It holds the data unencrypted: you can turn it off in the File tab. The Undo history is not recovered.
 - **Key column.** *Columns → Key column* makes the editor reject NULLs and duplicates in that column. New rows can stay without a key until you save. Parquet has no keys: the choice is remembered in the preferences, not in the file.
 
 ### AI datasets
@@ -431,13 +431,13 @@ The English texts are in `pqedit/i18n.py`, the Spanish and Russian ones in `pqed
 - A single value pasted onto several cells fills them all.
 - If the pasted data goes past the end of the table, the editor offers to add the missing rows. If a pasted value is not valid, the whole paste is cancelled, with a list of the errors.
 
-**Menus and buttons**
-- Every function has a menu item and a labelled button, in the toolbar tab named after the menu. When a button is off, its tooltip says why.
-- The *Checks* menu gathers the dataset, conversation and embedding checks, and the commands to fix issues.
+**Tabs and buttons**
+- The menu is a row of tabs: each one shows its buttons, with an icon and a name. Every function has its own. When a button is off, its tooltip says why.
+- The *Checks* tab gathers the dataset, conversation and embedding checks, and the commands to fix issues.
 
 **Analysis**
 - Click the header to sort (ascending, descending, none). Text is sorted ignoring case.
-- Column filters: contains, =, ≠, >, ≥, <, ≤, is NULL. From the *View* menu or with a right click: *Filter by this value* / *Exclude this value*.
+- Column filters: contains, =, ≠, >, ≥, <, ≤, is NULL. From the *View* tab or with a right click: *Filter by this value* / *Exclude this value*.
 - Find and replace. Replacing acts only on visible rows and only on text columns.
 - Status bar: sum, average, minimum and maximum of the selection, as in Excel.
 - *Column profile* shows distinct values, minimum, maximum and the most frequent values.
@@ -451,7 +451,7 @@ The English texts are in `pqedit/i18n.py`, the Spanish and Russian ones in `pqed
 Parquet files are not edited in place: every save rewrites the whole file. Saving is atomic:
 1. write to a temporary file in the same folder;
 2. read it back to check the number of rows;
-3. copy the file as it was when opened to `name.parquet.bak` (can be turned off in the File menu);
+3. copy the file as it was when opened to `name.parquet.bak` (can be turned off in the File tab);
 4. replace the file.
 
 If something fails, the original is not touched. If the file is open in another program (Power BI, Excel, …) the editor tells you instead of damaging it.

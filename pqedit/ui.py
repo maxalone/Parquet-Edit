@@ -1251,7 +1251,7 @@ class MainWindow(QMainWindow):
 
         self.find_dialog = FindDialog(self)
         self._build_actions()
-        self._build_menus()
+        self._build_ribbon()
         self.update_title()
         self.set_enabled_state()
         geo = self.settings.value("geometry")
@@ -1409,68 +1409,56 @@ class MainWindow(QMainWindow):
         core.set_formats(code, core.FORMATS.decimal_comma, core.FORMATS.space_thousands)
         self.status(tr("Ordine delle date: {0}", self.date_group.checkedAction().text()))
 
-    def _build_menus(self):
-        """Menu e barra nascono dallo stesso elenco: ogni funzione ha una voce di menu e un pulsante."""
+    def _build_ribbon(self):
+        """Un solo menu: le schede, con un pulsante per ogni funzione."""
         def sub(title, actions=()):
             m = QMenu(title, self)
             m.addActions(actions)
             return m
         self.recent_menu = sub(tr("File &recenti"))
         self.recent_menu.aboutToShow.connect(self._fill_recent)
-        codecs = sub(tr("Compressione al salvataggio"), self.codec_group.actions())
-        dates = sub(tr("&Ordine delle date"), self.date_group.actions())
-        langs = sub("Lingua / Language", self.lang_group.actions())
-        self.groups = [
+        self.codec_menu = sub(tr("Compressione al salvataggio"), self.codec_group.actions())
+        self.date_menu = sub(tr("&Ordine delle date"), self.date_group.actions())
+        self.lang_menu = sub("Lingua / Language", self.lang_group.actions())
+        keys = {v: k[2:] for k, v in vars(self).items() if k.startswith("a_") and isinstance(v, QAction)}
+        keys.update({self.recent_menu: "m_recent", self.codec_menu: "m_codec", self.date_menu: "m_dates",
+                     self.lang_menu: "m_langs"})
+        tabs = [
             ("file", tr("&File"), [
-                self.a_new, self.a_open, self.a_import, self.a_import_jsonl, self.recent_menu, None,
-                self.a_save, self.a_save_as, self.a_edit_copy, codecs, self.a_backup, self.a_recovery, None,
-                self.a_export, self.a_export_jsonl, None, self.a_info, None, self.a_quit]),
+                self.a_new, self.a_open, self.recent_menu, None, self.a_save, self.a_save_as, self.a_edit_copy,
+                self.codec_menu, self.a_backup, self.a_recovery, None,
+                self.a_import, self.a_import_jsonl, self.a_export, self.a_export_jsonl, None, self.a_info, self.a_quit]),
             ("edit", tr("&Modifica"), [
                 self.a_undo, self.a_redo, None, self.a_copy, self.a_copy_h, self.a_paste, self.a_null,
                 self.a_edit_dlg, None, self.a_find, self.a_find_next, self.a_find_prev, self.a_goto, None,
                 self.a_sel_row, self.a_sel_col]),
             ("rows", tr("&Righe"), [
-                self.a_ins_below, self.a_ins_above, self.a_dup, self.a_del_rows, None, self.a_sort_perm]),
+                self.a_ins_above, self.a_ins_below, self.a_dup, self.a_del_rows, None, self.a_sort_perm]),
             ("columns", tr("&Colonne"), [
-                self.a_add_col, self.a_col_left, self.a_col_right, self.a_ren_col, self.a_cast_col, self.a_move_left,
-                self.a_move_right, self.a_del_col, None, self.a_sort_asc, self.a_sort_desc, self.a_sort_none,
-                self.a_filter_col, None, self.a_key_col, self.a_prof_col, self.a_autosize]),
+                self.a_add_col, self.a_col_left, self.a_col_right, None, self.a_ren_col, self.a_cast_col,
+                self.a_move_left, self.a_move_right, self.a_del_col, None, self.a_key_col, self.a_prof_col,
+                self.a_autosize]),
             ("checks", tr("C&ontrolli"), [
                 self.a_chats, self.a_quality, None, self.a_fix, self.a_ignore, self.a_del_issue, self.a_prev_issue,
-                self.a_next_issue, None, self.a_compare, self.a_recheck, self.a_issues]),
+                self.a_next_issue, None, self.a_compare, self.a_recheck, self.a_issues, None, self.a_guide]),
             ("view", tr("&Vista"), [
-                self.a_panel, None, self.a_focus_filter, self.a_filter_value, self.a_filter_not, self.a_case,
-                self.a_clear_filter, self.a_reset_view, None, dates, langs]),
+                self.a_panel, None, self.a_sort_asc, self.a_sort_desc, self.a_sort_none, None,
+                self.a_focus_filter, self.a_filter_col, self.a_filter_value, self.a_filter_not, self.a_case,
+                self.a_clear_filter, self.a_reset_view, None, self.date_menu, self.lang_menu]),
             ("help", tr("&Aiuto"), [self.a_guide, self.a_shortcuts, self.a_desktop, self.a_updates, self.a_about]),
         ]
-        for _, title, entries in self.groups:
-            m = self.menuBar().addMenu(title)
-            m.setToolTipsVisible(True)
-            for e in entries:
-                if e is None:
-                    m.addSeparator()
-                else:
-                    m.addMenu(e) if isinstance(e, QMenu) else m.addAction(e)
-
-        # Annulla e Ripeti hanno un testo che cambia a ogni modifica: sulla barra resta fisso
-        self.b_undo = QAction(self.a_undo.icon(), tr("Annulla"), self)
-        self.b_undo.triggered.connect(self.undo.undo)
-        self.undo.canUndoChanged.connect(self.b_undo.setEnabled)
-        self.undo.undoTextChanged.connect(lambda t: self.b_undo.setToolTip(tr("Annulla: {0} (Ctrl+Z)", t) if t else tr("Annulla (Ctrl+Z)")))
-        self.b_undo.setEnabled(False)
-        self.b_redo = QAction(self.a_redo.icon(), tr("Ripeti"), self)
-        self.b_redo.triggered.connect(self.undo.redo)
-        self.undo.canRedoChanged.connect(self.b_redo.setEnabled)
-        self.undo.redoTextChanged.connect(lambda t: self.b_redo.setToolTip(tr("Ripeti: {0} (Ctrl+Y)", t) if t else tr("Ripeti (Ctrl+Y)")))
-        self.b_redo.setEnabled(False)
-        fixed = {self.a_undo: self.b_undo, self.a_redo: self.b_redo}
-        quick = [self.a_open, self.a_save, self.b_undo, self.b_redo]
-        self.ribbon = Ribbon(self, quick, [(code, title, [e if e is None else fixed.get(e, e) for e in entries])
-                                           for code, title, entries in self.groups])
+        self.ribbon = Ribbon(self, [self.a_open, self.a_save, self.a_undo, self.a_redo], tabs, keys)
+        self.ribbon.leave.connect(self.view.setFocus)
+        on_view = set(self.view.actions())
+        self.addActions([a for a in keys if isinstance(a, QAction) and a not in on_view])   # scorciatoie sempre attive
+        self.undo.undoTextChanged.connect(self._undo_tip)
+        self.undo.redoTextChanged.connect(self._redo_tip)
+        self._undo_tip("")
+        self._redo_tip("")
         tb = QToolBar(tr("Principale"))
         tb.setObjectName("main_toolbar")
         tb.setMovable(False)
-        tb.toggleViewAction().setVisible(False)     # la barra non si puo' nascondere per sbaglio
+        tb.toggleViewAction().setVisible(False)     # il menu non si puo' nascondere per sbaglio
         tb.addWidget(self.ribbon)
         self.addToolBar(tb)
         self.ribbon.show_tab(self.settings.value("tab", "file"))
@@ -1478,6 +1466,12 @@ class MainWindow(QMainWindow):
         self.model.modelReset.connect(self.sync_actions)
         self.model.contentChanged.connect(self.sync_actions)
         self.issues.synced.connect(self.sync_actions)
+
+    def _undo_tip(self, t: str):
+        self.a_undo.setToolTip(tr("Annulla: {0} (Ctrl+Z)", t) if t else tr("Annulla (Ctrl+Z)"))
+
+    def _redo_tip(self, t: str):
+        self.a_redo.setToolTip(tr("Ripeti: {0} (Ctrl+Y)", t) if t else tr("Ripeti (Ctrl+Y)"))
 
     def sync_actions(self):
         """Funzioni che dipendono dalla cella o dal problema scelto; quando sono spente il suggerimento dice perche'."""

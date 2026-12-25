@@ -1,4 +1,4 @@
-"""Ogni funzione si trova in un menu e ha un pulsante visibile, anche quelle del clic destro."""
+"""Ogni funzione ha un pulsante, con icona e nome, in una scheda del menu: anche quelle del clic destro."""
 import os
 import sys
 
@@ -8,11 +8,11 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import pyarrow as pa  # noqa: E402
 import pyarrow.parquet as pq  # noqa: E402
 import pytest  # noqa: E402
-from PySide6.QtCore import QPoint, Qt  # noqa: E402
-from PySide6.QtGui import QAction  # noqa: E402
-from PySide6.QtWidgets import QApplication, QMenu, QToolButton  # noqa: E402
+from PySide6.QtCore import QEvent, QPoint, Qt  # noqa: E402
+from PySide6.QtGui import QAction, QKeyEvent  # noqa: E402
+from PySide6.QtWidgets import QApplication, QToolButton  # noqa: E402
 
-from pqedit import i18n, ui  # noqa: E402
+from pqedit import i18n, icons, ui  # noqa: E402
 
 U, A = ({"role": r, "content": "testo"} for r in ("user", "assistant"))
 
@@ -53,34 +53,67 @@ def load(w, tmp_path, chats=([U, A], [A, U, A], [U]), folder=""):
     settle()
 
 
-def in_menus(w):
-    out = set()
-
-    def walk(menu):
-        for a in menu.actions():
-            if a.menu():
-                out.add(a.menu())
-                walk(a.menu())
-            elif not a.isSeparator():
-                out.add(a)
-    for a in w.menuBar().actions():
-        walk(a.menu())
-    return out
+def on_ribbon(w):
+    """Azioni e menu che hanno un pulsante con il nome in una scheda."""
+    return {what for b, what in w.ribbon.buttons if b.property("page")}
 
 
-def test_every_function_has_menu_and_button(win):
-    menus, buttons = in_menus(win), win.ribbon.actions_shown()
-    for m in [b for b in buttons if isinstance(b, QMenu)]:
-        buttons |= set(m.actions())
-    fixed = {win.a_undo: win.b_undo, win.a_redo: win.b_redo}      # stesso comando, testo fisso sulla barra
-    named = {v for v in vars(win).values() if isinstance(v, QAction)} - set(fixed.values())
-    assert len(named) > 60
-    hidden = {a for a in named if not a.isVisible()}
-    assert hidden <= {win.a_desktop}                             # solo su Linux
-    assert [a.text() for a in named if a not in menus] == []
-    every = named | {m for m in menus if m not in win.recent_menu.actions()}
-    assert [a.text() if isinstance(a, QAction) else a.title() for a in every - hidden
-            if fixed.get(a, a) not in buttons] == []
+def test_every_function_has_a_button(win):
+    named = {k[2:]: v for k, v in vars(win).items() if k.startswith("a_") and isinstance(v, QAction)}
+    assert len(named) > 60 and not win.menuBar().actions()              # un solo menu
+    hidden = {k for k, a in named.items() if not a.isVisible()}
+    assert hidden <= {"desktop"}                                       # solo su Linux
+    shown = on_ribbon(win)
+    assert [k for k, a in named.items() if a not in shown and k not in hidden] == []
+    assert {win.recent_menu, win.codec_menu, win.date_menu, win.lang_menu} <= shown
+    pages = [b for b, _ in win.ribbon.buttons if b.property("page")]
+    assert all(not b.icon().isNull() and b.text() for b in pages)
+
+
+def test_icons_and_labels_are_complete(win):
+    keys = set(win.ribbon.keys.values())
+    assert keys == set(icons.ICONS) == set(icons.LABELS)
+    assert len(set(icons.ICONS.values())) == len(keys)                  # un disegno diverso per ogni funzione
+    for n, lang in enumerate(i18n.LANGUAGES):
+        texts = [v[n] for v in icons.LABELS.values()]
+        assert all(texts) and len(set(texts)) == len(texts), lang
+    for key in keys:
+        assert not icons._pixmap(key, 24, "#000", "#00f").toImage().allGray(), key       # si vede anche l'accento
+
+
+def test_shortcuts_work_from_any_tab(win, tmp_path):
+    """Le azioni stanno anche sulla finestra: i pulsanti delle schede chiuse non riceverebbero i tasti."""
+    load(win, tmp_path)
+    reach = set(win.actions()) | set(win.view.actions())
+    assert [a.text() for a in on_ribbon(win) if isinstance(a, QAction) and a.shortcut().toString() and a not in reach] == []
+    seqs = [s.toString() for a in reach for s in a.shortcuts()]
+    assert len(seqs) == len(set(seqs)) > 35
+
+
+def test_keyboard_reaches_tabs_and_buttons(win, tmp_path):
+    load(win, tmp_path)
+    r, K = win.ribbon, Qt.Key
+    assert all("&" in t.text() for t in r.tabs.values())                # Alt+lettera
+
+    def press(b, key):
+        QApplication.sendEvent(b, QKeyEvent(QEvent.Type.KeyPress, key, Qt.KeyboardModifier.NoModifier))
+    focus = []
+    for b, _ in r.buttons:
+        b.setFocus = lambda *_, b=b: focus.append(b)
+    r.show_tab("rows")
+    page = [b for b in r.pages["rows"].findChildren(QToolButton) if b.isEnabled()]
+    for b in page:
+        b.setFocus = lambda *_, b=b: focus.append(b)
+    press(r.tabs["rows"], K.Key_Return)
+    assert r.current == "rows"
+    n = win.model.rowCount()
+    win.view.setCurrentIndex(win.model.index(0, 0))
+    press(page[0], K.Key_Return)
+    assert win.model.rowCount() == n + 1
+    left = []
+    r.leave.connect(lambda: left.append(1))
+    press(page[0], K.Key_Escape)
+    assert left == [1]
 
 
 def test_context_menus_have_no_private_entries(win, tmp_path, monkeypatch):
@@ -94,7 +127,7 @@ def test_context_menus_have_no_private_entries(win, tmp_path, monkeypatch):
     win.row_header_menu(QPoint(5, 5))
     win.cell_menu(QPoint(5, 5))
     assert len(seen) == 4 and all(seen)
-    assert {a for x in seen for a in x} <= in_menus(win)
+    assert {a for x in seen for a in x} <= on_ribbon(win)
 
 
 def test_header_menu_acts_on_the_clicked_column(win, tmp_path, monkeypatch):
@@ -133,7 +166,7 @@ def test_issue_buttons(win, tmp_path):
     acts = (win.a_fix, win.a_ignore, win.a_del_issue, win.a_next_issue, win.a_compare, win.a_recheck)
     assert not any(a.isEnabled() for a in acts) and "apri un file" in win.a_fix.toolTip()
     load(win, tmp_path)
-    assert not win.a_fix.isEnabled() and "avvia il controllo" in win.a_fix.toolTip()
+    assert not win.a_fix.isEnabled() and "«Conversazioni ed embedding»" in win.a_fix.toolTip()
     assert win.a_compare.isEnabled()
     win.a_chats.trigger()
     settle()
@@ -147,7 +180,7 @@ def test_issue_buttons(win, tmp_path):
     assert len(win.issues.model.items) == 1
     win.a_del_issue.trigger()
     assert win.model.rowCount() == 2 and not win.a_fix.isEnabled()
-    win.b_undo.trigger()
+    win.a_undo.trigger()
     assert win.model.rowCount() == 3 and win.a_edit_copy.isEnabled() is False
 
 
@@ -173,18 +206,21 @@ def test_no_button_is_hidden_when_narrow(tmp_path, monkeypatch, lang):
         w.settings.clear()
         w.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
         w.show()
-        for width in (1200, w.minimumSizeHint().width()):
+        for width in (max(1200, max(w.ribbon._wide.values()) + 20), w.minimumSizeHint().width()):
             w.resize(width, 760)
-            for code in w.ribbon.pages:
+            heights = set()
+            for code, page in w.ribbon.pages.items():
                 w.ribbon.show_tab(code)
                 settle()
-                for area in (w.ribbon.top, w.ribbon.pages[code]):
-                    boxes = []
-                    for b in area.findChildren(QToolButton):
-                        assert b.isVisible() and area.rect().contains(b.geometry()), (code, b.text(), width)
-                        assert w.rect().contains(b.rect().translated(b.mapTo(w, QPoint(0, 0)))), (code, b.text(), width)
-                        assert not any(b.geometry().intersects(o) for o in boxes), (code, b.text())
-                        boxes.append(b.geometry())
+                heights.add(w.ribbon.height())
+                boxes = []
+                for b in page.findChildren(QToolButton):
+                    assert b.isVisible() and page.rect().contains(b.geometry()), (code, b.text(), width)
+                    assert w.rect().contains(b.rect().translated(b.mapTo(w, QPoint(0, 0)))), (code, b.text(), width)
+                    assert not any(b.geometry().intersects(o) for o in boxes), (code, b.text())
+                    boxes.append(b.geometry())
+                assert len({x.top() for x in boxes}) == 1
+            assert len(heights) == 1                                    # la griglia non salta cambiando scheda
     finally:
         w.close()
         i18n.set_language("it")

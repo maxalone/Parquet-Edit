@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogBut
                                QHeaderView, QLabel, QListWidget, QPlainTextEdit, QPushButton, QSplitter, QTableView,
                                QVBoxLayout, QWidget, QTextBrowser)
 
-from . import chatcheck, core, guide
+from . import chatcheck, core, guide, icons
 from .chatcheck import Issue, kind_label, message_keys
 from .fmt import fmt_int
 from .i18n import tr
@@ -336,7 +336,7 @@ class IssuesPanel(QDockWidget):
         it, st = self.current(), self.checker.store if self.checker else None
         if st is None:
             return dict.fromkeys(("fix", "ignore", "delete", "step", "check", "compare"),
-                                 tr("Prima avvia il controllo di conversazioni ed embedding."))
+                                 tr("Prima premi «{0}» nella scheda Controlli.", icons.name("chats")))
         choose = "" if it else tr("Prima scegli un problema nell'elenco in basso.")
         edit = choose or (tr("Il file è in sola lettura: usa «Modifica una copia».") if st.read_only else "")
         overlap = it is not None and it.kind == "overlap"

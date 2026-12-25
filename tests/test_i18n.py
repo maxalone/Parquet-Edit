@@ -282,15 +282,14 @@ def test_other_windows_have_no_italian(tmp_path, monkeypatch, other):
     assert len(seen) > 150 and not bad and not english, (bad, english)
 
 
-def test_menu_accelerators_are_unique(tmp_path, monkeypatch, other):
-    """Nello stesso menu due lettere sottolineate uguali non funzionerebbero."""
+def test_tab_accelerators_are_unique(tmp_path, monkeypatch, other):
+    """Fra le schede due lettere sottolineate uguali non funzionerebbero."""
     _app = QApplication.instance() or QApplication([])  # noqa: F841
     monkeypatch.setattr(ui.MainWindow, "SETTINGS", ("ParquetEditorTest", "ParquetEditorTest"))
     monkeypatch.setattr(ui.MainWindow, "RECOVERY_DIR", str(tmp_path / "rec"))
     w = ui.MainWindow()
-    for m in [w.menuBar(), *(a.menu() for a in w.menuBar().actions())]:
-        keys = [k.group(1).lower() for a in m.actions() if (k := re.search("&([^&])", a.text()))]
-        assert len(keys) == len(set(keys)) and len(keys) >= 2, [a.text() for a in m.actions()]
+    keys = [re.search("&([^&])", t.text()).group(1).lower() for t in w.ribbon.tabs.values()]
+    assert len(keys) == len(set(keys)) == 7, keys
     w.close()
 
 
