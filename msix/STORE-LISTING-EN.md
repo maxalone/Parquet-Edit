@@ -20,13 +20,13 @@ Parquet Edit opens Apache Parquet files in a grid and lets you edit them while p
 
 The whole file is loaded into memory: files larger than your RAM need a different tool. Files of Delta, Iceberg and Hudi tables open read-only.
 
-Interface in English and Italian, chosen from the Windows language. Author: Massimo Camplone - https://tangram.page
+Interface in English, Italian, Spanish and Russian, chosen from the Windows language. Author: Massimo Camplone - https://tangram.page
 
 ## Search terms
 parquet, csv, jsonl, arrow, dataset, editor
 
-## What's new in 1.3.0
-English interface. JSONL, reading pane, duplicate check, key column. Crash recovery, external change warning, read-only mode for Delta, Iceberg and Hudi tables. Ambiguous dates such as 03/04/2026 are never guessed: choose the order or type them as 2026-04-03.
+## What's new in 1.4.0
+The interface is now also in Spanish and Russian. Russian Excel CSV files (Windows-1251) import with readable text. In Spanish and Russian, numbers and dates follow the conventions of the country. The Help menu opens the updates page.
 
 ## Links
 - Website: https://parquetedit.tangram.page/en/

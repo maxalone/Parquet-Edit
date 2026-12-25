@@ -78,13 +78,24 @@ def run() -> int:
         w.undo.setClean()
         w.close()
         w.settings.clear()
-        # stessa finestra in inglese
-        from . import i18n
-        i18n.set_language("en")
-        w = ui.MainWindow()
-        assert w.a_save.text() == "&Save", "inglese"
-        w.close()
-        w.settings.clear()
+        # stessa finestra nelle altre lingue, con i pulsanti di Qt tradotti e un CSV dell'Excel russo
+        from . import core, i18n
+        for lang, save in (("en", "&Save"), ("es", "&Guardar"), ("ru", "&Сохранить")):
+            i18n.set_language(lang)
+            w = ui.MainWindow()
+            assert w.a_save.text() == save, lang
+            assert lang == "en" or ui.qt_translator(), f"traduzioni di Qt: {lang}"
+            w.close()
+            w.settings.clear()
+        core.set_formats("dmy", True, True)
+        with open(csv_path, "wb") as f:
+            f.write("Товар;Цена;Дата\r\nЧай зелёный;1\u00a0234,56;31.12.2024\r\n".encode("cp1251"))
+        opts = csvimport.sniff(csv_path)
+        pv = csvimport.preview(csv_path, opts)
+        specs = [csvimport.ColumnSpec(i, n, t) for i, (n, t) in enumerate(zip(pv.names, pv.types))]
+        tbl, _ = csvimport.import_csv(csv_path, opts, pv.names, specs)
+        assert tbl.to_pylist() == [{"Товар": "Чай зелёный", "Цена": 1234.56, "Дата": dt.date(2024, 12, 31)}], "CSV russo"
+        core.set_formats("dmy", True)
         i18n.set_language("it")
         lines.append(f"OK - pyarrow {pa.__version__}, Qt {qVersion()}")
         code = 0

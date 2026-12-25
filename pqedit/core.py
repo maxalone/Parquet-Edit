@@ -125,7 +125,7 @@ def type_example(t: pa.DataType) -> str:
     if pa.types.is_integer(t):
         return "42"
     if pa.types.is_floating(t):
-        return tr("3.14 (anche 3,14)")
+        return tr("3.14 (anche 3,14)") if FORMATS.decimal_comma else "3.14"
     if pa.types.is_decimal(t):
         return tr("123.45 (max {0} cifre, {1} decimali)", t.precision, t.scale)
     if pa.types.is_date(t):
@@ -315,11 +315,13 @@ def edit_text(arr, pretty: bool = False) -> Optional[str]:
 
 # ------------------------------------------------------------------ parsing
 
-_TRUE = {"true", "1", "si", "sì", "s", "vero", "v", "yes", "y", "t", "x", "on"}
-_FALSE = {"false", "0", "no", "n", "falso", "f", "off"}
+_TRUE = {"true", "1", "si", "sì", "sí", "s", "vero", "v", "verdadero", "yes", "y", "t", "x", "on", "да", "истина"}
+_FALSE = {"false", "0", "no", "n", "falso", "f", "off", "нет", "ложь"}
 _DMY = re.compile(r"(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})")
 _DMY_TS = re.compile(r"(\d{1,2})[/.](\d{1,2})[/.](\d{4})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2})([.,]\d+)?)?)?(.*)")
 _TIME = re.compile(r"(\d{1,2}):(\d{2})(?::(\d{2})(?:[.,](\d{1,9}))?)?")
+# 1 234 567,8 con spazi normali o unificatori; mai con uno zero iniziale (telefoni, codici)
+_SPACED = "[-+]?[1-9][0-9]{0,2}([ \u00a0\u202f][0-9]{3})+([.,][0-9]*)?"
 _THOUSANDS = re.compile(r"[-+]?\d{1,3}(,\d{3})+(\.\d*)?")
 
 
@@ -329,23 +331,41 @@ class Formats:
 
     date_order: "dmy", "mdy" oppure "" = rifiuta le date con le barre se sono ambigue (03/04/2026).
     Le date con i punti (31.12.2026) sono sempre giorno.mese.anno.
+    space_thousands: accetta anche lo spazio come separatore delle migliaia (russo).
     """
     date_order: str = "dmy"
     decimal_comma: bool = True
+    space_thousands: bool = False
 
 
 FORMATS = Formats()        # impostato all'avvio secondo lingua e preferenze
 
 
-def set_formats(date_order: str, decimal_comma: bool):
+def set_formats(date_order: str, decimal_comma: bool, space_thousands: bool = False):
     global FORMATS
-    FORMATS = Formats(date_order, decimal_comma)
+    FORMATS = Formats(date_order, decimal_comma, space_thousands)
 
 
 _UNIT = {"s": 1_000_000_000, "ms": 1_000_000, "us": 1_000, "ns": 1}
 
 
+def unspace(s: str, fmt: Optional[Formats] = None) -> str:
+    """Toglie gli spazi delle migliaia, se la lingua li usa e il testo e' davvero un numero scritto cosi'."""
+    if (fmt or FORMATS).space_thousands and re.fullmatch(_SPACED, s):
+        return re.sub("[ \u00a0\u202f]", "", s)
+    return s
+
+
+def unspace_all(s):
+    """Versione vettoriale di unspace."""
+    if not FORMATS.space_thousands:
+        return s
+    return pc.if_else(pc.match_substring_regex(s, f"^{_SPACED}$"),
+                      pc.replace_substring_regex(s, "[ \u00a0\u202f]", ""), s)
+
+
 def _comma(s: str, fmt: Formats) -> str:
+    s = unspace(s, fmt)
     if not fmt.decimal_comma:       # in inglese 1,234 vale 1234 e 3,14 e' un errore, non 3.14
         return s.replace(",", "") if _THOUSANDS.fullmatch(s) else s
     if "," in s and "." not in s and s.count(",") == 1:
@@ -515,7 +535,7 @@ def parse_value(text: Optional[str], t: pa.DataType, nullable: bool = True,
                 return pa.array([False], t)
             raise ValueError(tr("booleano"))
         if pa.types.is_integer(t):
-            v = int(s if fmt.decimal_comma else _comma(s, fmt))
+            v = int(unspace(s, fmt) if fmt.decimal_comma else _comma(s, fmt))
             info = np.iinfo(t.to_pandas_dtype())
             if not info.min <= v <= info.max:
                 raise ParseError(tr("«{0}» è fuori intervallo per {1}: ammessi da {2} a {3}.", _short(s), t, info.min, info.max))
@@ -1349,7 +1369,10 @@ def _normalize_strings(vals: pa.Array, t: pa.DataType) -> pa.Array:
     s = pc.if_else(pc.equal(s, ""), pa.scalar(None, pa.string()), s)
     if pa.types.is_date(t) or pa.types.is_timestamp(t):
         s = normalize_dates(s, FORMATS.date_order, "/.")
+    elif pa.types.is_integer(t):
+        s = unspace_all(s)
     elif pa.types.is_floating(t) or pa.types.is_decimal(t):
+        s = unspace_all(s)
         if FORMATS.decimal_comma:
             s = pc.replace_substring_regex(s, r"^([-+]?\d*),(\d+)$", r"\1.\2")
         else:
@@ -1357,8 +1380,8 @@ def _normalize_strings(vals: pa.Array, t: pa.DataType) -> pa.Array:
             s = pc.if_else(thousands, pc.replace_substring(s, ",", ""), s)
     elif pa.types.is_boolean(t):
         low = pc.utf8_lower(s)
-        s = pc.replace_substring_regex(low, r"^(sì|si|s|vero|v|yes|y|t|x|on)$", "true")
-        s = pc.replace_substring_regex(s, r"^(no|n|falso|f|off)$", "false")
+        s = pc.replace_substring_regex(low, r"^(sì|sí|si|s|vero|v|verdadero|yes|y|t|x|on|да|истина)$", "true")
+        s = pc.replace_substring_regex(s, r"^(no|n|falso|f|off|нет|ложь)$", "false")
     return s
 
 

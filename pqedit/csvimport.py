@@ -1,7 +1,7 @@
 """Importazione CSV: rilevamento del formato, anteprima, inferenza dei tipi e conversione verificata.
 
-Pensato per i CSV reali, compresi quelli dell'Excel italiano: separatore ';', virgola decimale,
-date gg/mm/aaaa, codifica Windows-1252, riga "sep=;", testo Unicode (UTF-16) di Excel.
+Pensato per i CSV reali, compresi quelli dell'Excel italiano, spagnolo e russo: separatore ';', virgola decimale,
+date gg/mm/aaaa, codifiche Windows-1252 e Windows-1251, riga "sep=;", testo Unicode (UTF-16) di Excel.
 """
 from __future__ import annotations
 
@@ -18,16 +18,21 @@ import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.csv as pacsv
 
-from . import core
-from .core import EditorError, Formats, ParseError, _ARROW_ERRORS, _short, is_string, normalize_dates, parse_value
+from . import core, i18n
+from .core import EditorError, Formats, ParseError, _ARROW_ERRORS, _short, is_string, normalize_dates, parse_value, unspace, unspace_all
 from .i18n import tr
 
 DELIMITERS = [",", ";", "\t", "|"]
 # testi che nelle colonne NON di testo significano "valore mancante"
-NULL_TOKENS = ["", "NULL", "null", "Null", "NA", "N/A", "n/a", "#N/A", "N/D", "n/d", "ND", "nd", "-", "--"]
-_BOOL_WORDS = {"true", "false", "vero", "falso", "sì", "si", "no", "yes"}
+NULL_TOKENS = ["", "NULL", "null", "Null", "NA", "N/A", "n/a", "#N/A", "N/D", "n/d", "ND", "nd", "-", "--",
+               "#N/D", "#Н/Д", "Н/Д", "н/д"]
+_BOOL_WORDS = {"true", "false", "vero", "falso", "sì", "si", "no", "yes", "sí", "verdadero", "да", "нет", "истина", "ложь"}
 _INT = re.compile(r"[-+]?\d+")
 _LEADING_ZERO = re.compile(r"[-+]?0\d")
+_HIGH = re.compile(rb"[\xa8\xb8\xc0-\xff]+")          # lettere accentate in cp1252, cirilliche in cp1251
+_RUN = re.compile(rb"[\x80-\xff]{4,}")
+# simboli che in cp1252 si incontrano davvero vicini tra loro: € … “ ” ‘ ’ • – — spazio unificatore « » ¡ ¿ ° © ®
+_SYMBOLS = set(b"\x80\x85\x91\x92\x93\x94\x95\x96\x97\xa0\xa1\xa9\xab\xae\xb0\xbb\xbf")
 _SAMPLE_BYTES = 4 * 1024 * 1024
 
 
@@ -41,6 +46,7 @@ class CsvOptions:
     empty_is_null: bool = True        # colonne di testo: cella vuota = NULL
     invalid_to_null: bool = False     # valori non convertibili = NULL invece di fermarsi
     skip_lines: int = 0               # righe iniziali da saltare (es. "sep=;")
+    encoding_unsure: bool = False     # l'interfaccia invita a controllare gli esempi
 
 
 @dataclass
@@ -121,15 +127,45 @@ def _decodes(path: str, enc: str) -> bool:
         return False
 
 
-def detect_file_encoding(path: str, head: bytes) -> str:
-    """Come detect_encoding, ma verificata su tutto il file: il primo accento può essere molto avanti."""
+def _script_evidence(path: str, enough: int = 2000) -> tuple[int, int, int]:
+    """Conta le parole con byte alti: (tutte di byte alti, miste con lettere ASCII, con maiuscole invertite).
+
+    Gli stessi byte sono lettere accentate in cp1252 e lettere russe in cp1251: "perché" e' una parola mista,
+    "цена" e' fatta solo di byte alti. Le lettere isolate (è, à, и, в) non provano nulla. Una minuscola seguita
+    da sole maiuscole indica un'altra codifica cirillica (KOI8-R).
+    """
+    whole = mixed = odd = 0
+    with open(path, "rb") as f:
+        while whole + mixed < enough and (chunk := f.read(1 << 20)):
+            for m in _HIGH.finditer(chunk):
+                a, b = m.span()
+                if chunk[a - 1:a].isalpha() or chunk[b:b + 1].isalpha():
+                    mixed += 1
+                elif b - a > 1:
+                    whole += 1
+                    odd += b - a > 2 and chunk[a] >= 0xE0 and all(0xC0 <= c < 0xE0 for c in chunk[a + 1:b])
+    return whole, mixed, odd
+
+
+def detect_file_encoding(path: str, head: bytes) -> tuple[str, bool]:
+    """(codifica, incerta). Verificata su tutto il file: il primo accento può essere molto avanti."""
     enc = detect_encoding(head)
-    if enc == "utf-16":
-        return enc
-    for cand in (enc, "cp1252"):
-        if _decodes(path, cand):
-            return cand
-    return "latin-1"        # accetta qualsiasi byte
+    if enc == "utf-16" or (enc != "cp1252" and _decodes(path, enc)):
+        return enc, False
+    whole, mixed, odd = _script_evidence(path)
+    russian, total = i18n.language() == "ru", whole + mixed
+    if total and not 0.2 < whole / total < 0.8:
+        cyrillic = whole > mixed
+        unsure = cyrillic and (odd * 4 > whole or (whole < 3 and not russian))
+    else:                   # nessuna prova, o prove contrastanti: decide la lingua dell'interfaccia
+        cyrillic, unsure = russian, russian or total > 0
+    if cyrillic:
+        return "cp1251", unsure or not _decodes(path, "cp1251")
+    if _decodes(path, "cp1252"):
+        # parole intere di simboli rari: di solito un CSV «MS-DOS» russo (cp866)
+        odd_run = any(sum(c < 0xC0 and c not in _SYMBOLS for c in m.group()) > 1 for m in _RUN.finditer(head))
+        return "cp1252", unsure or odd_run
+    return "latin-1", True  # accetta qualsiasi byte
 
 
 def _decode(raw: bytes, enc: str, more: bool) -> str:
@@ -167,17 +203,17 @@ def _best_delimiter(lines: list) -> str:
 
 
 def _looks_numeric(v: str) -> bool:
-    v = v.strip()
+    v = unspace(v.strip())
     return bool(v) and bool(re.fullmatch(r"[-+]?[\d.,]+", v)) and any(ch.isdigit() for ch in v)
 
 
 def sniff(path: str) -> CsvOptions:
     """Deduce codifica, separatore, intestazione e separatore decimale."""
     raw, more = _read_head(path, 256 * 1024)
-    enc = detect_file_encoding(path, raw)
+    enc, unsure = detect_file_encoding(path, raw)
     text = _decode(raw, enc, more)
     lines = text.splitlines()[:200]
-    opts = CsvOptions(encoding=enc)
+    opts = CsvOptions(encoding=enc, encoding_unsure=unsure)
     m = re.fullmatch(r'"?sep=(.)"?', lines[0].strip()) if lines else None
     if m:
         opts.delimiter, opts.skip_lines = m.group(1), 1
@@ -188,7 +224,7 @@ def sniff(path: str) -> CsvOptions:
     if rows:
         first = rows[0]
         opts.header = all(c.strip() for c in first) and not any(_looks_numeric(c) for c in first)
-    values = [c.strip() for r in rows[1:] for c in r]
+    values = [unspace(c.strip()) for r in rows[1:] for c in r]
     it_num = sum(1 for v in values if re.fullmatch(r"[-+]?\d{1,3}(\.\d{3})*,\d+|[-+]?\d+,\d+", v))
     en_num = sum(1 for v in values if re.fullmatch(r"[-+]?\d{1,3}(,\d{3})*\.\d+|[-+]?\d+\.\d+", v))
     opts.decimal_comma = it_num > en_num or (it_num == en_num and opts.delimiter == ";")
@@ -253,6 +289,7 @@ def normalize(s, t: pa.DataType, decimal_comma: bool, date_order: str = "dmy"):
     s = pc.utf8_trim_whitespace(s)
     s = pc.if_else(pc.is_in(s, value_set=pa.array(NULL_TOKENS)), pa.scalar(None, pa.string()), s)
     if pa.types.is_floating(t) or pa.types.is_decimal(t) or pa.types.is_integer(t):
+        s = unspace_all(s)
         if decimal_comma:
             thousands = pc.match_substring_regex(s, r"^[-+]?\d{1,3}(\.\d{3})+(,\d*)?$")
             s = pc.if_else(thousands, pc.replace_substring(s, ".", ""), s)
@@ -267,8 +304,8 @@ def normalize(s, t: pa.DataType, decimal_comma: bool, date_order: str = "dmy"):
         s = pc.replace_substring(s, ",", ".")
     elif pa.types.is_boolean(t):
         low = pc.utf8_lower(s)
-        s = pc.replace_substring_regex(low, r"^(sì|si|vero|yes|y|true|1|x)$", "true")
-        s = pc.replace_substring_regex(s, r"^(no|falso|n|false|0)$", "false")
+        s = pc.replace_substring_regex(low, r"^(sì|sí|si|vero|verdadero|yes|y|true|1|x|да|истина)$", "true")
+        s = pc.replace_substring_regex(s, r"^(no|falso|n|false|0|нет|ложь)$", "false")
     return s
 
 
@@ -293,6 +330,9 @@ def infer_type(col: pa.Array, decimal_comma: bool, date_order: str = "dmy") -> p
     if all(v.lower() in _BOOL_WORDS for v in vals):
         return pa.bool_()
     arr = pa.array(vals, pa.string())
+    # solo gruppi separati da spazi normali ("916 123 456") possono essere codici o telefoni: restano testo
+    if any(" " in v and unspace(v) != v for v in vals) and not any(re.search("[,.\u00a0\u202f]", v) for v in vals):
+        return pa.string()
     if any(_INT.fullmatch(v) and _LEADING_ZERO.match(v) for v in vals):
         return pa.string()
     if any(ch.isdigit() for ch in vals[0]) and _cast_ok(arr, pa.float64(), decimal_comma):
@@ -362,7 +402,7 @@ def _convert_slow(s, norm, t, opts, nullable):
                 pass
             raw = s[start + i].as_py()
             try:
-                one_by_one.append(parse_value(raw, t, fmt=Formats(opts.date_order, opts.decimal_comma)))
+                one_by_one.append(parse_value(raw, t, fmt=Formats(opts.date_order, opts.decimal_comma, core.FORMATS.space_thousands)))
                 continue
             except ParseError:
                 pass

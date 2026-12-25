@@ -71,6 +71,8 @@ def manifest(ident: dict, version: str) -> str:
   <Resources>
     <Resource Language="en-US" />
     <Resource Language="it-IT" />
+    <Resource Language="es-ES" />
+    <Resource Language="ru-RU" />
   </Resources>
   <Applications>
     <Application Id="ParquetEdit" Executable="{EXE}" EntryPoint="Windows.FullTrustApplication">

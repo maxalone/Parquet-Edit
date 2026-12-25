@@ -5,6 +5,7 @@ import os
 import re
 import string
 import sys
+import tempfile
 
 import pyarrow as pa
 import pytest
@@ -28,6 +29,20 @@ def english():
     core.set_formats("dmy", True)
 
 
+@pytest.fixture(params=["es", "ru"])
+def other(request):
+    """Spagnolo e russo con i formati dell'avvio."""
+    use(request.param)
+    yield request.param
+    use("it")
+
+
+def use(lang, system=None, decimal=None):
+    s = QSettings(os.path.join(tempfile.mkdtemp(), "x.ini"), QSettings.Format.IniFormat)
+    s.setValue("language", lang)
+    ui.setup_language(s, [system or lang], decimal)
+
+
 def fields(s):
     return sorted(f for _, f, _, _ in string.Formatter().parse(s) if f is not None)
 
@@ -41,11 +56,47 @@ def test_every_text_is_translated():
                 used.add(key)
                 assert key in i18n.EN, f"{mod}:{n.lineno} senza traduzione: {key!r}"
                 if len(n.args) > 1:
-                    assert fields(key) == fields(i18n.EN[key]) == [str(i) for i in range(len(n.args) - 1)], key
+                    want = [str(i) for i in range(len(n.args) - 1)]
+                    assert fields(key) == want, key
+                    for lang, table in i18n.TABLES.items():
+                        assert fields(table[key]) == want, (lang, key)
     used |= {label for _, label in core.FILTER_OPS} | {label for label, _ in ui.TYPE_CHOICES}
     used |= {label for label, _ in ui.CsvImportDialog.ENCODINGS + ui.CsvImportDialog.DELIMS}
     used |= {"Righe", "Valori distinti", "Minimo", "Massimo", "Media", "Somma", "byte"}
     assert set(i18n.EN) <= used, set(i18n.EN) - used
+    assert set(i18n.ES) == set(i18n.EN)
+    assert set(i18n.RU) == set(i18n.EN) | {"KB", "MB", "GB", "TB"}
+
+
+SAME = {        # parole identiche in italiano e in spagnolo, o testi fatti solo di segnaposto
+    "es": {"booleano", "binario", "lista (JSON)", "solo NULL", "contiene", "Booleano (bool)", "Binario (binary)",
+           "Tipo: <code>{0}</code> — {1}", "Formato: {0}", "Tipo:", "no", "Tipo", "UTF-8 con BOM", "Filtro:", "&Filtro…",
+           "-copia", "Norma"},
+    "ru": set(),
+}
+
+
+@pytest.mark.parametrize("lang", ["es", "ru"])
+def test_translations_are_not_left_in_italian(lang):
+    table = i18n.TABLES[lang]
+    same = {k for k, v in table.items() if k == v} - {"«{0}»", "«{0}» → {1}, {2}{3}", "«{0}»: {1}"}
+    assert same == SAME[lang]
+    for k, v in table.items():
+        assert (k[0].isspace(), k[-1].isspace()) == (v[0].isspace(), v[-1].isspace()), k
+        for part in ("NULL", "<b>", "</p>", "<br>", "(*)", "\n"):
+            assert k.count(part) == v.count(part) or k.startswith("I valori vengono"), (k, part)
+        assert len(re.findall("&(?!nbsp)", k)) == len(re.findall("&(?!nbsp)", v)), k
+        if lang == "ru" and not k.startswith("Ctrl+Invio") and re.search("[a-zàèìòù]{4}", re.sub(r"<[^>]+>|\{.*?\}|[A-Za-z]+\(?\d+|\(\w+.*?\)|\*?\.\w+", "", k)):
+            assert re.search("[а-яё]", v, re.I), k
+
+
+def test_missing_text_falls_back_to_english(monkeypatch):
+    monkeypatch.delitem(i18n.RU, "Chiudi")
+    i18n.set_language("ru")
+    try:
+        assert i18n.tr("Chiudi") == "Close"
+    finally:
+        i18n.set_language("it")
 
 
 def test_language_choice():
@@ -53,6 +104,69 @@ def test_language_choice():
     assert pick("auto", ["it-IT", "en-US"]) == "it" and pick("auto", ["it_CH"]) == "it"
     assert pick("auto", ["en-US", "it-IT"]) == "en" and pick("auto", ["de-DE"]) == "en" and pick("auto", []) == "en"
     assert pick("it", ["en-US"]) == "it" and pick("en", ["it-IT"]) == "en"
+    assert pick("auto", ["es-MX", "en-US"]) == "es" and pick("auto", ["ru-RU"]) == "ru" and pick("ru", ["it-IT"]) == "ru"
+    assert pick("auto", ["en-US", "ru-RU"]) == "en" and pick("auto", ["uk-UA", "ru-RU"]) == "en"
+
+
+@pytest.mark.parametrize("lang,system,decimal,want,number,size", [
+    ("it", "it-IT", ",", Formats("dmy", True), "1.234,5", "1,5 KB"),
+    ("en", "en-US", ".", Formats("", False), "1,234.5", "1.5 KB"),
+    ("ru", "ru-RU", ",", Formats("dmy", True, True), "1\u00a0234,5", "1,5 КБ"),
+    ("es", "es-ES", ",", Formats("dmy", True), "1.234,5", "1,5 KB"),
+    ("es", "es-MX", ".", Formats("dmy", False), "1,234.5", "1.5 KB"),
+    ("es", "es_US", ".", Formats("", False), "1,234.5", "1.5 KB"),
+    ("es", "es-PR", ".", Formats("", False), "1,234.5", "1.5 KB"),
+    ("es", "it-IT", ".", Formats("dmy", True), "1.234,5", "1,5 KB"),       # sistema non spagnolo: virgola
+])
+def test_formats_by_country(lang, system, decimal, want, number, size):
+    """Quello che l'app mostra deve essere riletto con lo stesso valore, o rifiutato: mai un altro numero."""
+    use(lang, system, decimal)
+    try:
+        assert core.FORMATS == want
+        assert ui.fmt_num(1234.5) == number and ui.fmt_bytes(1536) == size
+        for text, t in ((number, pa.float64()), (number, pa.decimal128(10, 2)), (ui.fmt_int(1234), pa.int64())):
+            for read in (lambda: parse_value(text, t)[0].as_py(), lambda: parse_column([text], t)[0][0].as_py()):
+                try:
+                    got = read()
+                except (ParseError, TypeError):
+                    continue        # rifiutato, come gia' accade in italiano per 1.234,5
+                assert float(got) in (1234.5, 1234.0) or (text, want.decimal_comma) == ("1.234", True), (text, got)
+        comma = parse_column(["1,234"], pa.float64())[0].to_pylist()
+        assert comma == [1.234 if want.decimal_comma else 1234.0]
+        assert parse_value("1,234", pa.float64())[0].as_py() == comma[0]
+        assert ("3,14" in core.type_example(pa.float64())) == want.decimal_comma
+    finally:
+        use("it")
+
+
+def test_russian_numbers():
+    use("ru")
+    try:
+        for sp in (" ", "\u00a0", "\u202f"):
+            assert parse_value(f"1{sp}234{sp}567,5", pa.float64())[0].as_py() == 1234567.5
+            assert parse_value(f"-1{sp}234", pa.int64())[0].as_py() == -1234
+            assert parse_column([f"1{sp}234,5", "2,5", "3.5"], pa.float64())[0].to_pylist() == [1234.5, 2.5, 3.5]
+            assert parse_column([f"1{sp}234", "7"], pa.int32())[0].to_pylist() == [1234, 7]
+        for bad in ("12 34", "1 2345", "055 123 456", "1 234 56", "1 234,5,6"):
+            for t in (pa.int64(), pa.float64()):
+                with pytest.raises(ParseError):
+                    parse_value(bad, t)
+                assert parse_column([bad], t)[1]
+        assert parse_value("31.12.2024", pa.date32())[0].as_py() == dt.date(2024, 12, 31)
+        assert parse_value("03/04/2026", pa.date32())[0].as_py() == dt.date(2026, 4, 3)
+    finally:
+        use("it")
+    with pytest.raises(ParseError):
+        parse_value("1 234", pa.float64())          # in italiano resta un errore
+
+
+def test_yes_and_no_in_every_language():
+    words = {"sí": True, "Да": True, "ИСТИНА": True, "verdadero": True, "нет": False, "ЛОЖЬ": False, "no": False}
+    assert [parse_value(w, pa.bool_())[0].as_py() for w in words] == list(words.values())
+    assert parse_column(list(words), pa.bool_())[0].to_pylist() == list(words.values())
+    assert csvimport.infer_type(pa.array(["да", "нет"]), True) == pa.bool_()
+    out, err, _ = csvimport.convert(pa.array(list(words)), pa.bool_(), csvimport.CsvOptions())
+    assert out.to_pylist() == list(words.values()) and not err
 
 
 @pytest.mark.parametrize("order,text,expected", [
@@ -150,7 +264,60 @@ def texts(w):
         yield x.toolTip()
 
 
+SPANISH_TOO = {"tipo", "con", "filtro", "modificada"}      # parole anche spagnole
+
+
 def test_english_window_has_no_italian(tmp_path, monkeypatch, english):
+    seen = window_texts(tmp_path, monkeypatch)
+    bad = [s for s in seen if ITALIAN.search(re.sub(r"<[^>]+>|&", "", s))]
+    assert len(seen) > 150 and not bad, bad
+
+
+def test_other_windows_have_no_italian(tmp_path, monkeypatch, other):
+    seen = window_texts(tmp_path, monkeypatch)
+    allowed = SPANISH_TOO if other == "es" else set()
+    bad = [s for s in seen if {m.group().lower() for m in ITALIAN.finditer(re.sub(r"<[^>]+>|&", "", s))} - allowed]
+    english = [s for s in seen if re.search(r"\b(the|row|rows|column|save|open|file is)\b", re.sub("<[^>]+>|&", "", s), re.I)]
+    assert len(seen) > 150 and not bad and not english, (bad, english)
+
+
+def test_menu_accelerators_are_unique(tmp_path, monkeypatch, other):
+    """Nello stesso menu due lettere sottolineate uguali non funzionerebbero."""
+    _app = QApplication.instance() or QApplication([])  # noqa: F841
+    monkeypatch.setattr(ui.MainWindow, "SETTINGS", ("ParquetEditorTest", "ParquetEditorTest"))
+    monkeypatch.setattr(ui.MainWindow, "RECOVERY_DIR", str(tmp_path / "rec"))
+    w = ui.MainWindow()
+    for m in [w.menuBar(), *(a.menu() for a in w.menuBar().actions())]:
+        keys = [k.group(1).lower() for a in m.actions() if (k := re.search("&([^&])", a.text()))]
+        assert len(keys) == len(set(keys)) and len(keys) >= 4, [a.text() for a in m.actions()]
+    w.close()
+
+
+def test_save_question_is_clear_in_russian(monkeypatch):
+    """Sì al salvataggio, no, annulla: i tre pulsanti devono dire che cosa succede alle modifiche."""
+    _app = QApplication.instance() or QApplication([])  # noqa: F841
+    seen = []
+
+    def fake(box):
+        sb = QMessageBox.StandardButton
+        seen.append(box.button(sb.Discard).text())
+        assert box.defaultButton() is box.button(sb.Save)
+        return int(sb.Discard.value)
+    monkeypatch.setattr(QMessageBox, "exec", fake)
+    i18n.set_language("ru")
+    try:
+        assert ui.ask_save(None, "?") == QMessageBox.StandardButton.Discard and seen == ["Не сохранять"]
+    finally:
+        i18n.set_language("it")
+
+
+def test_qt_buttons_are_translated(other):
+    _app = QApplication.instance() or QApplication([])  # noqa: F841
+    t = ui.qt_translator()
+    assert t.translate("QPlatformTheme", "Cancel") == {"es": "Cancelar", "ru": "Отмена"}[other]
+
+
+def window_texts(tmp_path, monkeypatch):
     from tests.test_core import sample_table
     import pyarrow.parquet as pq
     _app = QApplication.instance() or QApplication([])  # noqa: F841
@@ -178,7 +345,5 @@ def test_english_window_has_no_italian(tmp_path, monkeypatch, english):
               ui.CellDialog(w, w.store.columns[16], '{"a": 1}'), w.find_dialog, w.panel,
               w.banner, ui.QualityDialog(w, w.store, w.run_task)):
         seen += [d.windowTitle(), *texts(d)]
-    seen = [s.replace("Lingua / Language", "").replace("Italiano", "") for s in seen if s]
-    bad = [s for s in seen if ITALIAN.search(re.sub(r"<[^>]+>|&", "", s))]
-    assert len(seen) > 150 and not bad, bad
     w.close()
+    return [s.replace("Lingua / Language", "").replace("Italiano", "") for s in seen if s]

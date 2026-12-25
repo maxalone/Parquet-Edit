@@ -20,13 +20,13 @@ Parquet Edit apre i file Apache Parquet in una griglia e permette di modificarli
 
 Il file viene caricato interamente in memoria: per file più grandi della RAM serve un altro strumento. I file di tabelle Delta, Iceberg e Hudi si aprono in sola lettura.
 
-Interfaccia in italiano e inglese, scelta in base alla lingua di Windows. Autore: Massimo Camplone - https://tangram.page
+Interfaccia in italiano, inglese, spagnolo e russo, scelta in base alla lingua di Windows. Autore: Massimo Camplone - https://tangram.page
 
 ## Parole chiave
 parquet, csv, jsonl, arrow, dataset, editor
 
-## Novità della 1.3.0
-Interfaccia in inglese. JSONL, pannello di lettura, controllo dei duplicati, colonna chiave. Recupero dopo un'interruzione, avviso per le modifiche esterne, sola lettura per le tabelle Delta, Iceberg e Hudi.
+## Novità della 1.4.0
+Interfaccia anche in spagnolo e russo. I CSV russi di Excel (Windows-1251) si importano senza testi illeggibili. In spagnolo e in russo numeri e date seguono le abitudini del Paese. Dal menu Aiuto si apre la pagina degli aggiornamenti.
 
 ## Categoria
 Strumenti di sviluppo

@@ -39,6 +39,7 @@ def test_manifest_is_valid_xml_and_escaped():
     i = r.find(F + "Identity")
     assert i.get("Publisher") == IDENT["publisher"] and i.get("Version") == "1.2.0.0"
     assert r.find(f"{F}Properties/{F}DisplayName").text == "Parquet Edit"
+    assert [x.get("Language") for x in r.iter(F + "Resource")] == ["en-US", "it-IT", "es-ES", "ru-RU"]
 
 
 def test_stage(tmp_path):

@@ -6,9 +6,13 @@
   <name>Parquet Edit</name>
   <summary>Edit Apache Parquet files like a spreadsheet</summary>
   <summary xml:lang="it">Modifica file Apache Parquet come un foglio di calcolo</summary>
+  <summary xml:lang="es">Edita archivos Apache Parquet como en una hoja de cálculo</summary>
+  <summary xml:lang="ru">Редактируйте файлы Apache Parquet, как в электронной таблице</summary>
   <description>
     <p>Open, edit and save Apache Parquet files while keeping their types, schema and metadata. Import CSV and JSONL, read long texts and conversations in full, and find duplicate rows.</p>
     <p xml:lang="it">Apri, modifica e salva file Apache Parquet conservando tipi, schema e metadati. Importa CSV e JSONL, leggi per intero testi lunghi e conversazioni, trova le righe duplicate.</p>
+    <p xml:lang="es">Abre, edita y guarda archivos Apache Parquet conservando tipos, esquema y metadatos. Importa CSV y JSONL, lee completos los textos largos y las conversaciones y encuentra las filas duplicadas.</p>
+    <p xml:lang="ru">Открывайте, изменяйте и сохраняйте файлы Apache Parquet с сохранением типов, схемы и метаданных. Импортируйте CSV и JSONL, читайте длинные тексты и диалоги целиком, находите повторяющиеся строки.</p>
   </description>
   <launchable type="desktop-id">page.tangram.ParquetEdit.desktop</launchable>
   <developer id="page.tangram"><name>Massimo Camplone</name></developer>

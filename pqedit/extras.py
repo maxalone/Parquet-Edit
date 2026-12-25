@@ -237,6 +237,8 @@ class QualityDialog(QDialog):
                 it.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
                 self.table.setItem(i, j, it)
         self.table.resizeColumnsToContents()
+        for j in range(1, self.table.columnCount()):      # con lo stile di Windows 11 il margine calcolato non basta
+            self.table.setColumnWidth(j, self.table.columnWidth(j) + 14)
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         extra = len(rep.extra_ids)
         text = tr("<b>{0}</b> righe. ", fmt_int(rep.rows))

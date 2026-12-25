@@ -3,6 +3,8 @@
   <mime-type type="application/vnd.apache.parquet">
     <comment>Apache Parquet file</comment>
     <comment xml:lang="it">File Apache Parquet</comment>
+    <comment xml:lang="es">Archivo Apache Parquet</comment>
+    <comment xml:lang="ru">Файл Apache Parquet</comment>
     <magic><match type="string" offset="0" value="PAR1"/></magic>
     <glob pattern="*.parquet"/>
     <glob pattern="*.pq"/>
@@ -10,6 +12,8 @@
   <mime-type type="application/jsonl">
     <comment>JSON Lines file</comment>
     <comment xml:lang="it">File JSON Lines</comment>
+    <comment xml:lang="es">Archivo JSON Lines</comment>
+    <comment xml:lang="ru">Файл JSON Lines</comment>
     <sub-class-of type="text/plain"/>
     <glob pattern="*.jsonl"/>
     <glob pattern="*.ndjson"/>

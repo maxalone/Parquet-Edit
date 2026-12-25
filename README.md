@@ -56,7 +56,7 @@ Opzioni:
 3. Prova locale (serve la Modalità sviluppatore di Windows): `Add-AppxPackage -Register "$env:LOCALAPPDATA\ParquetEditor-build\msix\stage\AppxManifest.xml"`.
 4. Carica `dist\ParquetEdit-<versione>.msix` in Partner Center. Non va firmato: lo firma Microsoft.
 
-I testi per la scheda e la privacy sono in `msix\SCHEDA-STORE.md` (italiano) e `msix\STORE-LISTING-EN.md` (inglese). A ogni invio la versione (`APP_VERSION` in `pqedit\ui.py`) deve aumentare.
+I testi per la scheda e la privacy sono in `msix\SCHEDA-STORE.md` (italiano) e `msix\STORE-LISTING-EN.md` (inglese); la scheda in spagnolo e in russo è in `msix\STORE-LISTING-ES.md` e `msix\STORE-LISTING-RU.md`. A ogni invio la versione (`APP_VERSION` in `pqedit\ui.py`) deve aumentare.
 
 In alternativa il workflow `.github/workflows/build-windows.yml` fa la stessa build su GitHub Actions (avvio manuale o tag `v*`) e pubblica lo zip come artifact.
 
@@ -117,11 +117,11 @@ Prestazioni: 1 milione di righe con virgola decimale e date italiane si importan
 
 ### Lingua, date e numeri
 
-L'interfaccia è in italiano se la prima lingua del sistema è l'italiano, in inglese in tutti gli altri casi. Si può scegliere da *Vista → Lingua / Language*; il cambio vale dal riavvio.
+L'interfaccia è in italiano, inglese, spagnolo o russo, secondo la prima lingua del sistema; per tutte le altre lingue è in inglese. Si può scegliere da *Vista → Lingua / Language*; il cambio vale dal riavvio.
 
 La lingua cambia anche il modo di leggere i valori digitati, incollati o convertiti:
 
-| | Italiano | Inglese |
+| | Italiano, spagnolo, russo | Inglese |
 |---|---|---|
 | `03/04/2026` | 3 aprile | rifiutata perché ambigua |
 | `31/12/2026`, `12/31/2026` | solo la prima | entrambe, perché non ambigue |
@@ -130,7 +130,9 @@ La lingua cambia anche il modo di leggere i valori digitati, incollati o convert
 
 L'ordine delle date si può fissare da *Vista → Ordine delle date*. L'importazione CSV ha un'impostazione propria, che riconosce l'ordine quando nel file c'è almeno un giorno oltre il 12. Le date con i punti (`31.12.2026`) sono sempre giorno.mese.anno.
 
-I testi inglesi sono in `pqedit/i18n.py`: un test verifica che ogni testo abbia la traduzione.
+In spagnolo, su un sistema in spagnolo, il separatore decimale è quello impostato in Windows: con il punto, come in Messico, `1,234` vale 1234 e `3,14` è rifiutato. Per Stati Uniti e Porto Rico le date ambigue sono rifiutate. In russo anche gli spazi separano le migliaia (`1 234,5`).
+
+I testi inglesi sono in `pqedit/i18n.py`, quelli spagnoli e russi in `pqedit/lang_es.py` e `pqedit/lang_ru.py`: un test verifica che ogni testo abbia tutte le traduzioni.
 
 ### Cosa fa
 
@@ -229,7 +231,7 @@ File di 3 milioni di righe e 4 colonne, macchina virtuale a 2 core:
 - `pqedit/jsonl.py`, `pqedit/quality.py`: JSONL e controllo del dataset.
 - `pqedit/extras.py`: pannello di lettura e finestra di controllo.
 - `pqedit/desktop.py`, `linux/`: integrazione con il desktop Linux e creazione dell'AppImage.
-- `pqedit/i18n.py`: scelta della lingua e testi inglesi.
+- `pqedit/i18n.py`, `lang_es.py`, `lang_ru.py`: scelta della lingua e testi inglesi, spagnoli e russi.
 - `pqedit/csvimport.py`: importazione CSV (rilevamento del formato, inferenza dei tipi, conversione verificata).
 - `pqedit/ui.py`: interfaccia PySide6.
 - `pqedit/selftest.py`: autodiagnosi dell'eseguibile (`ParquetEditor.exe --selftest`, esito in `%TEMP%\parquet-editor-selftest.log`).
@@ -297,7 +299,7 @@ Options:
 3. Local test (needs Windows Developer Mode): `Add-AppxPackage -Register "$env:LOCALAPPDATA\ParquetEditor-build\msix\stage\AppxManifest.xml"`.
 4. Upload `dist\ParquetEdit-<version>.msix` to Partner Center. Do not sign it: Microsoft does.
 
-The listing and privacy texts are in `msix\SCHEDA-STORE.md` (Italian) and `msix\STORE-LISTING-EN.md` (English). The version (`APP_VERSION` in `pqedit\ui.py`) must increase with every submission.
+The listing and privacy texts are in `msix\SCHEDA-STORE.md` (Italian) and `msix\STORE-LISTING-EN.md` (English); the Spanish and Russian listings are in `msix\STORE-LISTING-ES.md` and `msix\STORE-LISTING-RU.md`. The version (`APP_VERSION` in `pqedit\ui.py`) must increase with every submission.
 
 Alternatively, the `.github/workflows/build-windows.yml` workflow does the same build on GitHub Actions (started by hand or by a `v*` tag) and publishes the zip as an artifact.
 
@@ -358,11 +360,11 @@ Performance: 1 million rows with decimal commas and Italian dates are imported i
 
 ### Language, dates and numbers
 
-The interface is in Italian if Italian is the first system language, in English otherwise. You can choose it in *View → Lingua / Language*; the change applies at the next start.
+The interface is in Italian, English, Spanish or Russian, depending on the first system language; for any other language it is in English. You can choose it in *View → Lingua / Language*; the change applies at the next start.
 
 The language also changes how typed, pasted or converted values are read:
 
-| | Italian | English |
+| | Italian, Spanish, Russian | English |
 |---|---|---|
 | `03/04/2026` | 3 April | rejected as ambiguous |
 | `31/12/2026`, `12/31/2026` | only the first | both, because they are not ambiguous |
@@ -371,7 +373,9 @@ The language also changes how typed, pasted or converted values are read:
 
 You can set the order of dates in *View → Date order*. CSV import has its own setting, which recognizes the order when the file contains at least one day after the 12th. Dates with dots (`31.12.2026`) are always day.month.year.
 
-The English texts are in `pqedit/i18n.py`: a test checks that every text has a translation.
+In Spanish, on a Spanish system, the decimal separator is the one set in Windows: with a point, as in Mexico, `1,234` is 1234 and `3,14` is rejected. For the United States and Puerto Rico ambiguous dates are rejected. In Russian, spaces also separate thousands (`1 234,5`).
+
+The English texts are in `pqedit/i18n.py`, the Spanish and Russian ones in `pqedit/lang_es.py` and `pqedit/lang_ru.py`: a test checks that every text has all its translations.
 
 ### What it does
 
@@ -470,7 +474,7 @@ File with 3 million rows and 4 columns, on a 2-core virtual machine:
 - `pqedit/jsonl.py`, `pqedit/quality.py`: JSONL and dataset check.
 - `pqedit/extras.py`: reading pane and dataset check window.
 - `pqedit/desktop.py`, `linux/`: Linux desktop integration and AppImage creation.
-- `pqedit/i18n.py`: language selection and English texts.
+- `pqedit/i18n.py`, `lang_es.py`, `lang_ru.py`: language selection and English, Spanish and Russian texts.
 - `pqedit/csvimport.py`: CSV import (format detection, type inference, checked conversion).
 - `pqedit/ui.py`: PySide6 interface.
 - `pqedit/selftest.py`: self-diagnosis of the executable (`ParquetEditor.exe --selftest`, result in `%TEMP%\parquet-editor-selftest.log`).

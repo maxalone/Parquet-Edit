@@ -41,7 +41,7 @@ CSV_EXT = (".csv", ".tsv", ".txt", ".tab")
 AUTOSAVE_MS = 30_000
 
 APP_NAME = "Parquet Edit"
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.4.0"
 APP_AUTHOR = "Massimo Camplone"
 APP_SITE = "https://tangram.page"
 PAGE = 256
@@ -694,7 +694,7 @@ class InfoDialog(QDialog):
             add(tr("Dimensione:"), tr("{0} (non compresso ≈ {1})", fmt_bytes(info.file_size), fmt_bytes(info.uncompressed_bytes)))
             add(tr("Righe:"), fmt_int(info.num_rows))
             add(tr("Colonne:"), fmt_int(info.num_columns))
-            add("Row group:", tr("{0} (prima: {1} righe)", fmt_int(info.num_row_groups), fmt_int(info.row_group_rows)))
+            add(tr("Row group:"), tr("{0} (prima: {1} righe)", fmt_int(info.num_row_groups), fmt_int(info.row_group_rows)))
             codecs = Counter(info.codecs.values())
             add(tr("Compressione:"), ", ".join(f"{k} × {v}" for k, v in codecs.most_common()) or "—")
             add(tr("Versione formato:"), info.format_version)
@@ -709,7 +709,7 @@ class InfoDialog(QDialog):
             tree.addTopLevelItem(self._item(c.output_field()))
         tree.expandToDepth(1)
         tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
-        tabs.addTab(tree, "Schema")
+        tabs.addTab(tree, tr("Schema"))
 
         meta = QPlainTextEdit()
         meta.setReadOnly(True)
@@ -749,6 +749,7 @@ class InfoDialog(QDialog):
 
 class CsvImportDialog(QDialog):
     ENCODINGS = [("UTF-8", "utf-8"), ("UTF-8 con BOM", "utf-8-sig"), ("Windows / ANSI (cp1252)", "cp1252"),
+                 ("Windows cirillico (cp1251)", "cp1251"),
                  ("ISO-8859-1 (Latin-1)", "latin-1"), ("UTF-16 (Excel «Testo Unicode»)", "utf-16")]
     DELIMS = [("Virgola  ,", ","), ("Punto e virgola  ;", ";"), ("Tabulazione", "\t"), ("Barra verticale  |", "|")]
 
@@ -759,6 +760,7 @@ class CsvImportDialog(QDialog):
         self.resize(1000, 640)
         opts = csvimport.sniff(path)
         self.skip_lines = opts.skip_lines
+        self.unsure_encoding = opts.encoding if opts.encoding_unsure else None
         lay = QVBoxLayout(self)
         info = QLabel(tr("<b>{0}</b> · {1} · formato rilevato automaticamente, puoi correggerlo qui sotto", html.escape(os.path.basename(path)), fmt_bytes(os.path.getsize(path))))
         lay.addWidget(info)
@@ -907,6 +909,8 @@ class CsvImportDialog(QDialog):
         note += tr(". Durante l'importazione ogni valore viene comunque verificato.")
         if self.skip_lines:
             note += tr(" La riga iniziale «sep=» di Excel è stata riconosciuta e saltata.")
+        if pv.options.encoding == self.unsure_encoding:
+            note += tr(" Codifica incerta: se negli esempi i testi sono illeggibili, cambia «Codifica».")
         if pv.ambiguous_dates:
             note += tr(" Alcune date sono ambigue: scegli l'ordine in «Date» per importarle come date.")
         if append:
@@ -1337,12 +1341,12 @@ class MainWindow(QMainWindow):
 
     def choose_date_order(self, code: str):
         self.settings.setValue("date_order", code or "ask")
-        core.set_formats(code, core.FORMATS.decimal_comma)
+        core.set_formats(code, core.FORMATS.decimal_comma, core.FORMATS.space_thousands)
         self.status(tr("Ordine delle date: {0}", self.date_group.checkedAction().text()))
 
     def _build_menus(self):
         mb = self.menuBar()
-        m = mb.addMenu("&File")
+        m = mb.addMenu(tr("&File"))
         for a in (self.a_new, self.a_open, self.a_import, self.a_import_jsonl):
             m.addAction(a)
         self.recent_menu = m.addMenu(tr("File &recenti"))
@@ -2030,9 +2034,7 @@ class MainWindow(QMainWindow):
         if not self.is_dirty():
             return True
         name = os.path.basename(self.path) if self.path else tr("Senza titolo")
-        r = QMessageBox.question(self, APP_NAME, tr("Salvare le modifiche a «{0}»?", name),
-                                 QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard
-                                 | QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.Save)
+        r = ask_save(self, tr("Salvare le modifiche a «{0}»?", name))
         if r == QMessageBox.StandardButton.Save:
             return self.save()
         return r == QMessageBox.StandardButton.Discard
@@ -2042,7 +2044,7 @@ class MainWindow(QMainWindow):
             return
         base = os.path.splitext(self.path)[0] + ".csv" if self.path else tr("dati.csv")
         f_std, f_xl = tr("CSV standard, virgola, UTF-8 (*.csv)"), tr("CSV per Excel italiano, punto e virgola (*.csv)")
-        first, second = (f_xl, f_std) if i18n.language() == "it" else (f_std, f_xl)
+        first, second = (f_xl, f_std) if i18n.decimal_comma() else (f_std, f_xl)
         path, flt = QFileDialog.getSaveFileName(self, tr("Esporta vista in CSV"), base, f"{first};;{second}")
         if not path:
             return
@@ -2108,7 +2110,7 @@ class MainWindow(QMainWindow):
         if nulls:
             parts.append(f"NULL: {fmt_int(nulls)}")
         if numeric and cnt:
-            parts += [tr("Somma: {0}", fmt_num(s)), tr("Media: {0}", fmt_num(s / cnt)), f"Min: {fmt_num(mn)}", f"Max: {fmt_num(mx)}"]
+            parts += [tr("Somma: {0}", fmt_num(s)), tr("Media: {0}", fmt_num(s / cnt)), tr("Min: {0}", fmt_num(mn)), tr("Max: {0}", fmt_num(mx))]
         self.sel_label.setText("   ".join(parts))
 
     # ---------------------------------------------------------- appunti
@@ -2761,13 +2763,41 @@ def _excepthook(exc_type, exc, tb):
         box.exec()
 
 
-def setup_language(settings: QSettings, system_languages=None):
-    """Lingua e formati prima di creare la finestra: scelta dell'utente o, in automatico, lingua del sistema."""
-    langs = system_languages if system_languages is not None else QLocale.system().uiLanguages()
-    i18n.set_language(i18n.pick_language(settings.value("language", "auto"), langs))
-    italian = i18n.language() == "it"
-    order = settings.value("date_order", "dmy" if italian else "ask")
-    core.set_formats(order if order in ("dmy", "mdy") else "", italian)
+def ask_save(parent, text: str):
+    """Salva, Scarta o Annulla."""
+    sb = QMessageBox.StandardButton
+    buttons = sb.Save | sb.Discard | sb.Cancel
+    if i18n.language() != "ru":
+        return QMessageBox.question(parent, APP_NAME, text, buttons, sb.Save)
+    # il «Отклонить» di Qt vuol dire "rifiuta": in una domanda sul salvataggio non si capisce che le modifiche si perdono
+    box = QMessageBox(QMessageBox.Icon.Question, APP_NAME, text, buttons, parent)
+    box.setDefaultButton(sb.Save)
+    box.button(sb.Discard).setText("Не сохранять")
+    return sb(box.exec())
+
+
+def setup_language(settings: QSettings, system_languages=None, system_decimal=None):
+    """Lingua e formati prima di creare la finestra: scelta dell'utente o, in automatico, lingua del sistema.
+
+    Lo spagnolo cambia da un Paese all'altro: su un sistema in spagnolo il separatore decimale e' quello di Windows,
+    e per Stati Uniti e Porto Rico (mese/giorno) le date ambigue si rifiutano, come in inglese.
+    """
+    langs = list(system_languages if system_languages is not None else QLocale.system().uiLanguages())
+    first = (langs[0] if langs else "").lower().replace("_", "-").split("-")
+    decimal = (system_decimal or QLocale.system().decimalPoint()) if first[0] == "es" else ","
+    i18n.set_language(i18n.pick_language(settings.value("language", "auto"), langs), decimal)
+    lang = i18n.language()
+    day_first = lang != "en" and not (lang == "es" and first[0] == "es" and {"us", "pr"} & set(first[1:]))
+    order = settings.value("date_order", "dmy" if day_first else "ask")
+    core.set_formats(order if order in ("dmy", "mdy") else "", i18n.decimal_comma(), lang == "ru")
+
+
+def qt_translator(parent=None) -> Optional[QTranslator]:
+    """Pulsanti standard di Qt (OK, Annulla, Chiudi...) nella lingua dell'interfaccia; in inglese non serve."""
+    out = QTranslator(parent)
+    ok = i18n.language() != "en" and out.load(QLocale(i18n.language()), "qtbase", "_",
+                                              QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath))
+    return out if ok else None
 
 
 def main(argv=None):
@@ -2793,11 +2823,9 @@ def main(argv=None):
         del os.environ["QT_QPA_PLATFORMTHEME"]
     app.setWindowIcon(app_icon())
     setup_language(QSettings(*MainWindow.SETTINGS))
-    if i18n.language() == "it":
-        qt_tr = QTranslator(app)       # pulsanti standard di Qt (OK, Annulla, Chiudi...) in italiano
-        if qt_tr.load(QLocale(QLocale.Language.Italian), "qtbase", "_",
-                      QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)):
-            app.installTranslator(qt_tr)
+    qt_tr = qt_translator(app)
+    if qt_tr:
+        app.installTranslator(qt_tr)
     sys.excepthook = _excepthook
     win = MainWindow()
     win.show()

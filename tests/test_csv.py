@@ -8,6 +8,7 @@ import pyarrow as pa
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from pqedit import core, i18n  # noqa: E402
 from pqedit import csvimport as ci  # noqa: E402
 from pqedit.core import EditorError  # noqa: E402
 
@@ -161,3 +162,105 @@ def test_late_leading_zeros_reported(tmp_path):
     p = write(tmp_path, "z.csv", "cap;x\n" + "20100;a\n" * 6000 + "00144;b\n", "utf-8")
     _, _, rep = full_import(p)
     assert rep.lost_zeros == {"cap": 1} and "zeri iniziali" in rep.notes()[0]
+
+
+# ------------------------------------------------------------------ CSV russi e occidentali
+
+EXCEL_RU = ("Код;Товар;Цена;Количество;Дата;В наличии\r\n"
+            "00144;Чай зелёный;1\u00a0234,56;1\u00a0500;31.12.2024;ИСТИНА\r\n"
+            "00145;Кофе «Арабика» №1;89,90;20;01.02.2025;ЛОЖЬ\r\n")
+
+
+@pytest.fixture
+def russian():
+    i18n.set_language("ru")
+    core.set_formats("dmy", True, True)
+    yield
+    i18n.set_language("it")
+    core.set_formats("dmy", True)
+
+
+def load(p, opts):
+    pv = ci.preview(p, opts)
+    specs = [ci.ColumnSpec(i, n, t) for i, (n, t) in enumerate(zip(pv.names, pv.types))]
+    return ci.import_csv(p, opts, pv.names, specs)[0]
+
+
+def test_russian_excel(tmp_path, russian):
+    p = write(tmp_path, "ru.csv", EXCEL_RU, "cp1251")
+    opts = ci.sniff(p)
+    assert (opts.encoding, opts.delimiter, opts.decimal_comma, opts.encoding_unsure) == ("cp1251", ";", True, False)
+    assert load(p, opts).to_pylist() == [
+        {"Код": "00144", "Товар": "Чай зелёный", "Цена": 1234.56, "Количество": 1500,
+         "Дата": dt.date(2024, 12, 31), "В наличии": True},
+        {"Код": "00145", "Товар": "Кофе «Арабика» №1", "Цена": 89.9, "Количество": 20,
+         "Дата": dt.date(2025, 2, 1), "В наличии": False}]
+
+
+def test_russian_file_with_italian_interface(tmp_path):
+    """La codifica dipende dal file, non dalla lingua; i numeri con lo spazio restano testo, mai sbagliati."""
+    p = write(tmp_path, "ru.csv", EXCEL_RU, "cp1251")
+    opts = ci.sniff(p)
+    assert opts.encoding == "cp1251" and not opts.encoding_unsure
+    row = load(p, opts).to_pylist()[0]
+    assert row["Товар"] == "Чай зелёный" and row["Цена"] == "1\u00a0234,56"
+
+
+WESTERN = {
+    "it": "nome;note\r\nNiccolò;perché è già così, città più in là\r\nJosé;caffè à la carte\r\n",
+    "es": "año;señal\r\n2024;¿Qué pasó? ¡Él también! AÑO, CORAZÓN\r\n",
+    "fr": "élève;prénom\r\nÀ côté;où êtes-vous, ÉTÉ, déjà créée\r\n",
+    "de": "Größe;Straße\r\nÖl;Übermäßig ÄÖÜ, für schön\r\n",
+    "sv": "ö;å;ä\r\nMalmö;på ön;där är\r\n",
+    "simboli": "a;b\r\n«¡Qué!»…;“città” – 15°€…\r\n¿…»;perché\r\n",
+    "pt": "ação;não\r\nCORAÇÃO;você já é avó\r\n",
+}
+
+
+@pytest.mark.parametrize("ui_lang", ["it", "en", "es", "ru"])
+@pytest.mark.parametrize("lang", WESTERN)
+def test_western_files_stay_cp1252(tmp_path, lang, ui_lang):
+    i18n.set_language(ui_lang)
+    try:
+        p = write(tmp_path, "w.csv", WESTERN[lang], "cp1252")
+        assert ci.detect_file_encoding(p, open(p, "rb").read()) == ("cp1252", False)
+    finally:
+        i18n.set_language("it")
+
+
+@pytest.mark.parametrize("ui_lang", ["it", "en", "es", "ru"])
+def test_cyrillic_files(tmp_path, ui_lang):
+    i18n.set_language(ui_lang)
+    try:
+        for k, body in enumerate(("Имя;Город\r\nАнна;Москва\r\nПётр;Санкт-Петербург\r\n",
+                                  "id;name;SKU\r\n1;ШКАФ КУПЕ;AB-12\r\n2;Стол письменный;CD-7\r\n",
+                                  "id;text\r\n" + "1;plain ascii\r\n" * 60_000 + "2;Привет, мир и всем\r\n")):
+            p = write(tmp_path, f"c{k}.csv", body, "cp1251")
+            assert ci.detect_file_encoding(p, open(p, "rb").read(256 * 1024)) == ("cp1251", False), k
+        p = write(tmp_path, "koi.csv", "Имя;Город\r\nАнна;Москва и область\r\nПётр;Казань\r\n", "koi8-r")
+        assert ci.detect_file_encoding(p, open(p, "rb").read())[1]                 # altra codifica: da controllare
+        p = write(tmp_path, "866.csv", "Имя;Город\r\nАнна;Москва\r\n", "cp866")
+        assert ci.detect_file_encoding(p, open(p, "rb").read())[1]
+        p = write(tmp_path, "mix.csv", "a;b\r\nперо;città\r\n".encode("cp1251", "ignore").decode("cp1251") + "caf", "cp1251")
+        with open(p, "ab") as f:
+            f.write(b"\xe9\r\nperch\xe9\r\n")
+        assert ci.detect_file_encoding(p, open(p, "rb").read())[1]                 # prove contrastanti
+    finally:
+        i18n.set_language("it")
+
+
+def test_encoding_without_evidence(tmp_path):
+    """Solo lettere isolate o simboli: vale la lingua dell'interfaccia, come prima in italiano."""
+    p = write(tmp_path, "x.csv", "a;b\r\nè;15 €\r\n", "cp1252")
+    assert ci.detect_file_encoding(p, open(p, "rb").read()) == ("cp1252", False)
+    i18n.set_language("ru")
+    try:
+        assert ci.detect_file_encoding(p, open(p, "rb").read()) == ("cp1251", True)
+    finally:
+        i18n.set_language("it")
+
+
+def test_russian_phone_numbers_stay_text(tmp_path, russian):
+    p = write(tmp_path, "tel.csv", "Телефон;Сумма;Код\r\n916 123 456;1 234,5;055 123\r\n495 765 432;10,5;066 456\r\n", "cp1251")
+    row = load(p, ci.sniff(p)).to_pylist()[0]
+    assert row == {"Телефон": "916 123 456", "Сумма": 1234.5, "Код": "055 123"}

@@ -6,8 +6,10 @@ from .i18n import tr
 
 
 def _local(s: str) -> str:
-    """Da 1,234.5 al formato della lingua in uso."""
-    return s if i18n.language() == "en" else s.replace(",", "§").replace(".", ",").replace("§", ".")
+    """Da 1,234.5 al formato della lingua in uso (in russo le migliaia hanno lo spazio unificatore)."""
+    if not i18n.decimal_comma():
+        return s
+    return s.replace(",", "§").replace(".", ",").replace("§", "\u00a0" if i18n.language() == "ru" else ".")
 
 
 def fmt_int(n: int) -> str:
@@ -32,6 +34,6 @@ def fmt_num(x) -> str:
 def fmt_bytes(n: int) -> str:
     for unit in ("byte", "KB", "MB", "GB", "TB"):
         if n < 1024 or unit == "TB":
-            return f"{n:.0f} {tr(unit)}" if unit == "byte" else _local(f"{n:.1f} {unit}")
+            return f"{n:.0f} {tr(unit)}" if unit == "byte" else f"{_local(f'{n:.1f}')} {tr(unit)}"
         n /= 1024
     return str(n)

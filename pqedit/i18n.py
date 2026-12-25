@@ -1,35 +1,46 @@
-"""Lingua dell'interfaccia: italiano (testi nel codice) o inglese (dizionario EN).
+"""Lingua dell'interfaccia: italiano (testi nel codice), inglese (EN), spagnolo (lang_es) e russo (lang_ru).
 
-tr("testo {0}", valore) cerca il testo italiano in EN quando la lingua e' l'inglese.
-Un test verifica che ogni testo passato a tr() abbia la traduzione, con gli stessi segnaposto.
+tr("testo {0}", valore) cerca il testo italiano nella tabella della lingua in uso; se manca usa l'inglese.
+Un test verifica che ogni testo passato a tr() abbia tutte le traduzioni, con gli stessi segnaposto.
 """
 from __future__ import annotations
 
-LANGUAGES = {"it": "Italiano", "en": "English"}
+from .lang_es import ES
+from .lang_ru import RU
+
+LANGUAGES = {"it": "Italiano", "en": "English", "es": "Español", "ru": "Русский"}
 _lang = "it"
+_decimal_comma = True
 
 
 def language() -> str:
     return _lang
 
 
-def set_language(code: str):
-    global _lang
+def set_language(code: str, system_decimal: str = ","):
+    """system_decimal conta solo per lo spagnolo: virgola in Spagna, punto in Messico e in altri Paesi."""
+    global _lang, _decimal_comma
     if code not in LANGUAGES:
         raise ValueError(code)
     _lang = code
+    _decimal_comma = system_decimal != "." if code == "es" else code != "en"
+
+
+def decimal_comma() -> bool:
+    """Vero se i numeri si scrivono 1234,5; falso se 1234.5."""
+    return _decimal_comma
 
 
 def pick_language(choice: str, system_languages) -> str:
-    """choice: 'it', 'en' oppure altro = automatico. Italiano solo se e' la prima lingua del sistema."""
+    """choice: un codice di LANGUAGES oppure altro = automatico: la prima lingua del sistema, se c'e', o l'inglese."""
     if choice in LANGUAGES:
         return choice
-    first = next(iter(system_languages), "")
-    return "it" if first.lower().replace("_", "-").split("-")[0] == "it" else "en"
+    first = next(iter(system_languages), "").lower().replace("_", "-").split("-")[0]
+    return first if first in LANGUAGES else "en"
 
 
 def tr(text: str, *args) -> str:
-    out = EN.get(text, text) if _lang == "en" else text
+    out = text if _lang == "it" else TABLES[_lang].get(text) or EN.get(text, text)
     return out.format(*args) if args else out
 
 
@@ -235,6 +246,7 @@ EN = {
     "valore": "value",
     # ---- dialogo CSV
     "UTF-8 con BOM": "UTF-8 with BOM",
+    "Windows cirillico (cp1251)": "Windows Cyrillic (cp1251)",
     "UTF-16 (Excel «Testo Unicode»)": "UTF-16 (Excel “Unicode Text”)",
     "Virgola  ,": "Comma  ,",
     "Punto e virgola  ;": "Semicolon  ;",
@@ -276,6 +288,8 @@ EN = {
     " I valori vengono convertiti nel tipo della colonna di destinazione; le colonne del file senza corrispondenza "
     "restano NULL.":
         " Values are converted to the type of the destination column; unmatched columns of the file stay NULL.",
+    " Codifica incerta: se negli esempi i testi sono illeggibili, cambia «Codifica».":
+        " The encoding is uncertain: if the texts in the examples are unreadable, change “Encoding”.",
     " Alcune date sono ambigue: scegli l'ordine in «Date» per importarle come date.":
         " Some dates are ambiguous: choose the order in “Dates” to import them as dates.",
     "La colonna «{0}» è assegnata a due colonne del CSV.": "Column “{0}” is assigned to two CSV columns.",
@@ -347,6 +361,7 @@ EN = {
     "nessuna": "none",
     "File &recenti": "&Recent files",
     "Compressione al salvataggio": "Compression when saving",
+    "&File": "&File",
     "&Modifica": "&Edit",
     "&Righe": "&Rows",
     "&Colonne": "&Columns",
@@ -413,6 +428,8 @@ EN = {
     "Celle: {0}": "Cells: {0}",
     "Somma: {0}": "Sum: {0}",
     "Media: {0}": "Average: {0}",
+    "Min: {0}": "Min: {0}",
+    "Max: {0}": "Max: {0}",
     "Copiare {0} celle? L'operazione può richiedere tempo.": "Copy {0} cells? This may take a while.",
     "Copiate {0} celle": "Copied {0} cells",
     "«{0}»: {1}": "“{0}”: {1}",
@@ -644,4 +661,9 @@ EN = {
     "*.pq);;CSV (*.csv *.tsv *.txt);;JSONL (*.jsonl *.ndjson *.json);;Tutti i file (*)":
         "All formats (*.parquet *.parq *.pq *.csv *.tsv *.txt *.jsonl *.ndjson *.json);;Parquet files (*.parquet *.parq "
         "*.pq);;CSV (*.csv *.tsv *.txt);;JSONL (*.jsonl *.ndjson *.json);;All files (*)",
+    # ---- struttura del file
+    "Row group:": "Row group:",
+    "Schema": "Schema",
 }
+
+TABLES = {"en": EN, "es": ES, "ru": RU}
