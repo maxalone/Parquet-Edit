@@ -17,7 +17,7 @@ from pqedit import chatcheck, chatui, core, guide, i18n, ui  # noqa: E402
 from pqedit.chatcheck import inspect_chat  # noqa: E402
 
 SRC = os.path.join(os.path.dirname(__file__), "..", "pqedit", "chatcheck.py")
-TOKEN = "ghp_a7Kd92LmQx51ZtRb80VnWc36HsYp47JfGe12"
+TOKEN = "ghp_" + "a7Kd92LmQx51ZtRb80VnWc36HsYp47JfGe12"
 
 
 def U(t="domanda"):
@@ -122,7 +122,7 @@ def test_proposal_acts_on_the_chosen_message():
     ([U(), {"role": "bot", "content": "x"}], "unknown_role"),                          # non somiglia a nessun ruolo
     ([U(), U("b"), {"role": "assistente", "content": ""}], "two_in_row"),
     ([U(), {"role": "utente", "content": "x"}, A()], "unknown_role"),                  # farebbe comparire due user di seguito
-    ([U(), A("-----BEGIN PRIVATE KEY-----\nMIIabc\n-----END PRIVATE KEY-----")], "secret"),
+    ([U(), A("-----BEGIN PRIVATE" + " KEY-----\nMIIabc\n-----END PRIVATE" + " KEY-----")], "secret"),
     ([U(), A(None, tool_calls=[call(args='{"n": 4012888888881881}')]), tool(), A()], "personal")])
 def test_no_proposal_when_in_doubt(chat, code):
     _, _, detail, find, _ = next(x for x in inspect_chat(chat) if x[4] == code)

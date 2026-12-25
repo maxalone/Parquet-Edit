@@ -217,7 +217,7 @@ Prima di salvare l'editor controlla che le colonne `NOT NULL` non contengano NUL
 ### Limiti da conoscere
 
 - Il file viene caricato interamente in memoria. Su un file compresso la RAM necessaria è spesso 3–10 volte la dimensione su disco. All'apertura l'editor stima la memoria necessaria e avvisa se supera quella disponibile. Per file più grandi della RAM questo non è lo strumento giusto: serve un motore SQL come DuckDB.
-- L'ordinamento con clic sull'intestazione riguarda solo la vista. Per salvare le righe in quell'ordine usa *Righe → Applica l'ordinamento ai dati*.
+- L'ordinamento con clic sull'intestazione riguarda solo la vista. Per salvare le righe in quell'ordine usa *Righe → Applica l'ordine ai dati*.
 - Una modifica che tocca più di 20.000 celle di una colonna (sostituisci tutto, NULL su una colonna intera, incolla massivo) viene registrata come sostituzione della colonna. Le singole celle non vengono evidenziate in giallo: compare il `●` sull'intestazione. L'undo funziona normalmente.
 - L'importazione CSV legge un file alla volta. Il CSV viene letto tutto in memoria, come il Parquet.
 - Un solo file alla volta. I dataset partizionati (cartelle con molti `.parquet`) non sono supportati.
@@ -473,7 +473,7 @@ Before saving, the editor checks that `NOT NULL` columns contain no NULLs, for e
 ### Known limits
 
 - The whole file is loaded into memory. For a compressed file, the RAM needed is often 3–10 times the size on disk. When opening a file the editor estimates the memory needed and warns you if it exceeds what is available. For files larger than your RAM this is not the right tool: use an SQL engine such as DuckDB.
-- Sorting by clicking the header affects only the view. To save the rows in that order use *Rows → Apply sort order to the data*.
+- Sorting by clicking the header affects only the view. To save the rows in that order use *Rows → Apply order to data*.
 - A change that touches more than 20,000 cells of a column (replace all, NULL on a whole column, large paste) is recorded as a replacement of the column. Single cells are not highlighted in yellow: the `●` appears in the header. Undo works as usual.
 - CSV import reads one file at a time. The CSV is read entirely into memory, like Parquet files.
 - One file at a time. Partitioned datasets (folders with many `.parquet` files) are not supported.

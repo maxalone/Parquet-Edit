@@ -8,13 +8,14 @@ Parquet Edit opens Apache Parquet files in a grid and lets you edit them while p
 
 - Edit cells directly, with every value checked against the column type
 - Rows and columns: insert, duplicate, delete, rename, move, change type
+- Tabbed menu: every function has a button with an icon and a name
 - Filters, sorting, find and replace, undo and redo
 - Copy and paste with Excel
 - CSV import with detection of encoding, separator, number and date formats
 - JSONL import and export, CSV export
 - Reading pane for long texts and conversations; summarized embeddings
 - Dataset check: duplicate rows, empty values, lengths
-- Conversation and embedding check: a list of issues, one click to open and fix them
+- Conversation and embedding check: a list of issues, each with an explanation and how to fix it
 - Optional key column with no NULLs or duplicates
 - Nested structures (struct, list, map) editable as JSON
 - Atomic saving with a .bak copy, a warning if another program changes the file, recovery after a crash
@@ -26,8 +27,8 @@ Interface in English, Italian, Spanish and Russian, chosen from the Windows lang
 ## Search terms
 parquet, csv, jsonl, arrow, dataset, editor
 
-## What's new in 1.4.1
-New check for AI datasets: it finds roles out of order, empty messages, missing replies, possible keys and personal data, abnormal embeddings, and opens each issue where it needs fixing. The interface is now also in Spanish and Russian. Russian Excel CSV files (Windows-1251) import with readable text. In Spanish and Russian, numbers and dates follow the conventions of the country. The Help menu opens the updates page.
+## What's new in 1.5.0
+One tabbed menu: every function has a button with an icon and a name. For each issue found in conversations and embeddings, the app explains why it is a problem and how to fix it, with the Fix button next to it and, when there is only one solution, the correction already proposed. When you open a file with conversations or embeddings, a notice offers the check: you can turn it off. The Help tab has a guide to the issues, with an example for each.
 
 ## Links
 - Website: https://parquetedit.tangram.page/en/
