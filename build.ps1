@@ -8,19 +8,25 @@
   3. esegue i test automatici (saltabili con -SkipTests)
   4. crea l'eseguibile con PyInstaller in %LOCALAPPDATA%\ParquetEditor-build, fuori da OneDrive
      (-OneFile per un unico .exe), e lo verifica con --selftest
-  5. con -Msix crea dist\ParquetEdit.msix (richiede msix\identita.json compilato)
-  6. solo se tutto e' riuscito aggiorna dist\ParquetEditor e dist\ParquetEditor-win64.zip
+  5. con -Msix crea dist\ParquetEdit-<versione>.msix (richiede msix\identita.json compilato)
+  6. solo se tutto e' riuscito aggiorna dist\ParquetEditor e dist\ParquetEditor-<versione>-win64.zip
+
+  La versione viene letta da APP_VERSION in pqedit\ui.py. Se in dist ci sono gia' i pacchetti di quella
+  versione lo script si ferma prima di iniziare: usa -Force per sostituirli.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File .\build.ps1
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File .\build.ps1 -OneFile -SkipTests
+.EXAMPLE
+  powershell -ExecutionPolicy Bypass -File .\build.ps1 -Msix -Force
 #>
 [CmdletBinding()]
 param(
     [switch]$OneFile,
     [switch]$Msix,
-    [switch]$SkipTests
+    [switch]$SkipTests,
+    [switch]$Force
 )
 
 $ErrorActionPreference = 'Stop'
@@ -35,6 +41,22 @@ function Invoke-Step {
 }
 
 $distDir = Join-Path $PSScriptRoot 'dist'
+$uiFile = Join-Path $PSScriptRoot 'pqedit\ui.py'
+$found = Select-String -LiteralPath $uiFile -Pattern '^APP_VERSION = "(\d+\.\d+\.\d+)"' | Select-Object -First 1
+if (-not $found) { throw "APP_VERSION non trovata in $uiFile" }
+$version = $found.Matches[0].Groups[1].Value
+$zip = Join-Path $distDir "ParquetEditor-$version-win64.zip"
+$msixOut = Join-Path $distDir "ParquetEdit-$version.msix"
+function Assert-NewPackages {
+    $targets = @($zip)
+    if ($Msix) { $targets += $msixOut }
+    $existing = @($targets | Where-Object { Test-Path -LiteralPath $_ })
+    if ($existing.Count -gt 0 -and -not $Force) {
+        throw "Esiste gia': $($existing -join ', '). Aggiorna APP_VERSION in pqedit\ui.py oppure usa -Force per sostituire."
+    }
+}
+Assert-NewPackages
+
 $running = @(Get-Process -Name ParquetEditor -ErrorAction SilentlyContinue |
     Where-Object { $_.Path -and $_.Path.StartsWith($distDir, [StringComparison]::OrdinalIgnoreCase) })
 if ($running.Count -gt 0) {
@@ -140,11 +162,11 @@ if ($LASTEXITCODE -ge 8) {
     throw "Eseguibile creato e verificato, ma dist e' bloccata da un altro programma. Usa quello in: $builtExe"
 }
 
-$zip = Join-Path $distDir 'ParquetEditor-win64.zip'
+Assert-NewPackages
 Compress-Archive -LiteralPath $built -DestinationPath $zip -Force
 if ($Msix) {
-    Copy-Item -LiteralPath $msixFile -Destination (Join-Path $distDir 'ParquetEdit.msix') -Force
-    Write-Host "Pacchetto per lo Store: $(Join-Path $distDir 'ParquetEdit.msix')" -ForegroundColor Green
+    Copy-Item -LiteralPath $msixFile -Destination $msixOut -Force
+    Write-Host "Pacchetto per lo Store: $msixOut" -ForegroundColor Green
     Write-Host "Manifest per la prova locale: $(Join-Path $msixWork 'stage\AppxManifest.xml')" -ForegroundColor Green
 }
 Write-Host "Fatto. Eseguibile: $exe" -ForegroundColor Green

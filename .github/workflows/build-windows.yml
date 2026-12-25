@@ -19,4 +19,4 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ParquetEditor-win64
-          path: dist/ParquetEditor-win64.zip
+          path: dist/ParquetEditor-*-win64.zip

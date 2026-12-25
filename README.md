@@ -34,20 +34,21 @@ Serve Python 3.10 o successivo (`winget install Python.Python.3.12`). Dalla cart
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-Lo script crea `.venv`, installa le dipendenze, esegue i test, produce `dist\ParquetEditor\ParquetEditor.exe`, verifica l'eseguibile con `--selftest` e crea `dist\ParquetEditor-win64.zip`, che è portatile e non richiede installazione.
+Lo script crea `.venv`, installa le dipendenze, esegue i test, produce `dist\ParquetEditor\ParquetEditor.exe`, verifica l'eseguibile con `--selftest` e crea `dist\ParquetEditor-<versione>-win64.zip`, che è portatile e non richiede installazione.
 
 Opzioni:
 - `-OneFile` crea un unico `.exe`, più comodo da distribuire ma più lento ad avviarsi;
 - `-SkipTests` salta i test.
 
-- `-Msix` crea anche `dist\ParquetEdit.msix` per il Microsoft Store.
+- `-Msix` crea anche `dist\ParquetEdit-<versione>.msix` per il Microsoft Store.
+- `-Force` sostituisce i pacchetti della stessa versione già presenti in `dist`. Senza, lo script si ferma prima di iniziare.
 
 ### Pacchetto per il Microsoft Store
 
 1. `msix\identita.json` contiene i valori di Partner Center → *Product identity*: devono coincidere esattamente.
 2. Lancia `powershell -ExecutionPolicy Bypass -File .\build.ps1 -Msix`. Se manca il Windows SDK, lo script scarica gli strumenti Microsoft da NuGet.
 3. Prova locale (serve la Modalità sviluppatore di Windows): `Add-AppxPackage -Register "$env:LOCALAPPDATA\ParquetEditor-build\msix\stage\AppxManifest.xml"`.
-4. Carica `dist\ParquetEdit.msix` in Partner Center. Non va firmato: lo firma Microsoft.
+4. Carica `dist\ParquetEdit-<versione>.msix` in Partner Center. Non va firmato: lo firma Microsoft.
 
 I testi per la scheda e la privacy sono in `msix\SCHEDA-STORE.md` (italiano) e `msix\STORE-LISTING-EN.md` (inglese). A ogni invio la versione (`APP_VERSION` in `pqedit\ui.py`) deve aumentare.
 

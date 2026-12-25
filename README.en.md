@@ -42,7 +42,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-The script installs the dependencies, runs the tests, creates `dist\ParquetEditor\ParquetEditor.exe` and a portable zip, and checks the executable with `--selftest`. Add `-Msix` to create the Microsoft Store package, or `-OneFile` for a single `.exe`.
+The script installs the dependencies, runs the tests, creates `dist\ParquetEditor\ParquetEditor.exe` and the portable `dist\ParquetEditor-<version>-win64.zip`, and checks the executable with `--selftest`. Add `-Msix` to create the Microsoft Store package `dist\ParquetEdit-<version>.msix`, `-Force` to replace packages of the same version already in `dist`, or `-OneFile` for a single `.exe`.
 
 ## What it does
 
