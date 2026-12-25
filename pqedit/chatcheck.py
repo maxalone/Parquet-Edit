@@ -409,14 +409,15 @@ def _sizes(arr: pa.Array) -> np.ndarray:
     return pc.list_value_length(arr).cast(pa.int64()).fill_null(-1).to_numpy(zero_copy_only=False)
 
 
-def vector_columns(store: core.DataStore) -> dict:
+def vector_columns(store: core.DataStore, rows=None) -> dict:
     """{chiave: dimensione prevalente} delle colonne di embedding.
 
-    Liste corte (coordinate, voti) o di lunghezza variabile (serie, audio) non sono embedding: niente falsi allarmi."""
-    out = {}
+    Liste corte (coordinate, voti) o di lunghezza variabile (serie, audio) non sono embedding: niente falsi allarmi.
+    rows: guarda solo queste righe, per rispondere subito anche su un file grande."""
+    out, rows = {}, store.rows if rows is None else rows
     for c in store.columns:
-        if core.is_vector_type(c.type) and len(store.rows):
-            arr = store.values(c, store.rows)
+        if core.is_vector_type(c.type) and len(rows):
+            arr = store.values(c, rows)
             n = _sizes(arr.storage if isinstance(arr, pa.ExtensionArray) else arr)
             values, counts = np.unique(n[n >= 0], return_counts=True)
             if len(values):
@@ -459,6 +460,15 @@ def _cells(store, cols, ids, progress: Optional[Callable[[int, int], None]] = No
                 yield int(rid), c, _loads(col_texts[i]), col_texts[i]
         if progress:
             progress(min(a + BATCH, len(ids)), len(ids))
+
+
+def looks_like(store: core.DataStore) -> tuple:
+    """(contiene conversazioni, contiene embedding), da un campione: e' chiesto a ogni apertura."""
+    n = len(store.rows)
+    if not n:
+        return False, False
+    some = store.rows[np.unique(np.linspace(0, n - 1, min(n, SAMPLE)).astype(np.int64))]
+    return bool(chat_columns(store)), bool(vector_columns(store, some))
 
 
 class Checker:

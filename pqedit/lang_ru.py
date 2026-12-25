@@ -162,6 +162,21 @@ RU = {
     "Sostituisci tutto": "Заменить все",
     "Solo colonne di testo, solo righe visibili (rispetta il filtro)":
         "Только текстовые столбцы и видимые строки (с учётом фильтра)",
+    "Questo file contiene conversazioni ed embedding: vuoi cercare i problemi?":
+        "В этом файле есть диалоги и эмбеддинги: проверить на проблемы?",
+    "Questo file contiene conversazioni: vuoi cercare i problemi?":
+        "В этом файле есть диалоги: проверить на проблемы?",
+    "Questo file contiene embedding: vuoi cercare i problemi?":
+        "В этом файле есть эмбеддинги: проверить на проблемы?",
+    "Controlla adesso": "Проверить сейчас",
+    "Non mostrare più": "Больше не показывать",
+    "Avviso all'apertura di file con conversazioni o embedding":
+        "Уведомление при открытии файлов с диалогами или эмбеддингами",
+    "Propone il controllo quando apri uno di questi file":
+        "Предлагает проверку, когда вы открываете такой файл",
+    "Avviso attivo.": "Уведомление включено.",
+    "Avviso disattivato: si riattiva dalla scheda Controlli, con «{0}».":
+        "Уведомление отключено: включить его снова можно на вкладке «Проверки», кнопка «{0}».",
     "Chiudi": "Закрыть",
     "Nessun risultato": "Ничего не найдено",
     "Risultato {0} di {1}": "Результат {0} из {1}",

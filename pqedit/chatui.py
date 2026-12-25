@@ -60,7 +60,21 @@ def dump_like(value, original: Optional[str]) -> str:
     return json.dumps(value, ensure_ascii=False)
 
 
-# ------------------------------------------------------------------ riquadro del problema
+# ------------------------------------------------------------------ riquadri in evidenza
+
+def is_dark() -> bool:
+    return QApplication.palette().window().color().lightness() < 128
+
+
+def main_button_css(dark: bool, pad: int = 6) -> str:
+    """Il pulsante da premere adesso, nel colore d'accento."""
+    main, over, on, off, off_text, ring = ("#4cc2ff", "#7dd3ff", "#000000", "#4a4a4a", "#b0b0b0", "#ffffff") if dark else \
+        ("#0067c0", "#00539c", "#ffffff", "#d6d6d6", "#5f5f5f", "#1a1a1a")
+    return (f"#main_button {{ background: {main}; color: {on}; border: 2px solid {main}; border-radius: 5px;"
+            f" padding: {pad}px 16px; font-weight: bold; }}"
+            f"#main_button:hover {{ background: {over}; }} #main_button:focus {{ border-color: {ring}; }}"
+            f"#main_button:disabled {{ background: {off}; color: {off_text}; border-color: {off}; }}")
+
 
 class HelpBox(QFrame):
     """Il problema scelto, in evidenza: che cosa non va, perche' e come si corregge; a destra il pulsante per farlo."""
@@ -101,20 +115,15 @@ class HelpBox(QFrame):
         self.setVisible(issue is not None)
 
     def _colors(self):
-        dark = QApplication.palette().window().color().lightness() < 128
+        dark = is_dark()
         if dark == self._dark:
             return
         self._dark = dark
-        back, line, text, main, over, on, off, off_text = \
-            ("#3b3014", "#e0a526", "#ffffff", "#4cc2ff", "#7dd3ff", "#000000", "#4a4a4a", "#b0b0b0") if dark else \
-            ("#fff4d1", "#b87900", "#1a1a1a", "#0067c0", "#00539c", "#ffffff", "#d6d6d6", "#5f5f5f")
+        back, line, text = ("#3b3014", "#e0a526", "#ffffff") if dark else ("#fff4d1", "#b87900", "#1a1a1a")
         self.setStyleSheet(
             f"#help_box {{ background: {back}; border: 1px solid {line}; border-left: 5px solid {line}; border-radius: 6px; }}"
             f"#help_box QLabel {{ color: {text}; background: transparent; }}"
-            f"#main_button {{ background: {main}; color: {on}; border: 2px solid {main}; border-radius: 5px;"
-            " padding: 6px 16px; font-weight: bold; }"
-            f"#main_button:hover {{ background: {over}; }} #main_button:focus {{ border-color: {text}; }}"
-            f"#main_button:disabled {{ background: {off}; color: {off_text}; border-color: {off}; }}")
+            + main_button_css(dark))
         ratio = self.devicePixelRatioF()
         pm = icons.pixmap("warning", round(28 * ratio), line, text)
         pm.setDevicePixelRatio(ratio)
@@ -123,6 +132,54 @@ class HelpBox(QFrame):
     def changeEvent(self, e):
         super().changeEvent(e)
         if e.type() in (QEvent.Type.PaletteChange, QEvent.Type.ApplicationPaletteChange) and hasattr(self, "button"):
+            self._colors()
+
+
+class NoticeBar(QFrame):
+    """Fascia sopra la griglia: propone il controllo senza fermare il lavoro."""
+    check = Signal()
+    never = Signal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("notice_bar")
+        self._dark = None
+        row = QHBoxLayout(self)
+        row.setContentsMargins(10, 5, 10, 5)
+        self.text = QLabel()
+        self.text.setWordWrap(True)
+        row.addWidget(self.text, 1)
+        self.b_check = QPushButton(tr("Controlla adesso"))
+        self.b_check.setObjectName("main_button")
+        self.b_never = QPushButton(tr("Non mostrare più"))
+        self.b_close = QPushButton(tr("Chiudi"))
+        for b in (self.b_check, self.b_never, self.b_close):
+            row.addWidget(b)
+        self.b_check.clicked.connect(self.check)
+        self.b_never.clicked.connect(self.never)
+        self.b_close.clicked.connect(self.hide)
+        self._colors()
+        self.hide()
+
+    def offer(self, chats: bool, vectors: bool):
+        if chats or vectors:
+            self.text.setText(tr("Questo file contiene conversazioni ed embedding: vuoi cercare i problemi?") if chats and vectors
+                              else tr("Questo file contiene conversazioni: vuoi cercare i problemi?") if chats
+                              else tr("Questo file contiene embedding: vuoi cercare i problemi?"))
+        self.setVisible(bool(chats or vectors))
+
+    def _colors(self):
+        dark = is_dark()
+        if dark == self._dark:
+            return
+        self._dark = dark
+        back, line, text = ("#12344a", "#4cc2ff", "#ffffff") if dark else ("#e2f1fd", "#0067c0", "#1a1a1a")
+        self.setStyleSheet(f"#notice_bar {{ background: {back}; border: none; border-left: 5px solid {line}; }}"
+                           f"#notice_bar QLabel {{ color: {text}; background: transparent; }}" + main_button_css(dark, 3))
+
+    def changeEvent(self, e):
+        super().changeEvent(e)
+        if e.type() in (QEvent.Type.PaletteChange, QEvent.Type.ApplicationPaletteChange) and hasattr(self, "b_close"):
             self._colors()
 
 

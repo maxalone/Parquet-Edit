@@ -161,6 +161,21 @@ ES = {
     "Sostituisci tutto": "Reemplazar todo",
     "Solo colonne di testo, solo righe visibili (rispetta il filtro)":
         "Solo columnas de texto y filas visibles (respeta el filtro)",
+    "Questo file contiene conversazioni ed embedding: vuoi cercare i problemi?":
+        "Este archivo contiene conversaciones y embeddings: ¿quieres buscar problemas?",
+    "Questo file contiene conversazioni: vuoi cercare i problemi?":
+        "Este archivo contiene conversaciones: ¿quieres buscar problemas?",
+    "Questo file contiene embedding: vuoi cercare i problemi?":
+        "Este archivo contiene embeddings: ¿quieres buscar problemas?",
+    "Controlla adesso": "Comprobar ahora",
+    "Non mostrare più": "No volver a mostrar",
+    "Avviso all'apertura di file con conversazioni o embedding":
+        "Aviso al abrir archivos con conversaciones o embeddings",
+    "Propone il controllo quando apri uno di questi file":
+        "Propone la comprobación al abrir uno de estos archivos",
+    "Avviso attivo.": "Aviso activado.",
+    "Avviso disattivato: si riattiva dalla scheda Controlli, con «{0}».":
+        "Aviso desactivado: se vuelve a activar en la pestaña Comprobaciones, con «{0}».",
     "Chiudi": "Cerrar",
     "Nessun risultato": "Sin resultados",
     "Risultato {0} di {1}": "Resultado {0} de {1}",

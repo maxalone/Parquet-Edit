@@ -209,6 +209,20 @@ EN = {
     "Precedente": "Previous",
     "Sostituisci tutto": "Replace all",
     "Solo colonne di testo, solo righe visibili (rispetta il filtro)": "Text columns and visible rows only (respects the filter)",
+    "Questo file contiene conversazioni ed embedding: vuoi cercare i problemi?":
+        "This file contains conversations and embeddings: do you want to look for issues?",
+    "Questo file contiene conversazioni: vuoi cercare i problemi?":
+        "This file contains conversations: do you want to look for issues?",
+    "Questo file contiene embedding: vuoi cercare i problemi?":
+        "This file contains embeddings: do you want to look for issues?",
+    "Controlla adesso": "Check now",
+    "Non mostrare più": "Don't show again",
+    "Avviso all'apertura di file con conversazioni o embedding":
+        "Notice when opening files with conversations or embeddings",
+    "Propone il controllo quando apri uno di questi file": "Offers the check when you open one of these files",
+    "Avviso attivo.": "Notice on.",
+    "Avviso disattivato: si riattiva dalla scheda Controlli, con «{0}».":
+        "Notice off: turn it back on in the Checks tab, with “{0}”.",
     "Chiudi": "Close",
     "Nessun risultato": "No results",
     "Risultato {0} di {1}": "Result {0} of {1}",

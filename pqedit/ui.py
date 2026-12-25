@@ -30,8 +30,8 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QGridLayout, QRa
                                QTextBrowser, QToolBar, QToolButton, QToolTip, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from . import chatcheck, core, csvimport, desktop, i18n, jsonl
-from .chatui import ConversationDialog, GuideDialog, HelpBox, IssuesPanel, exact_text, json_text, load_text
+from . import chatcheck, core, csvimport, desktop, i18n, icons, jsonl
+from .chatui import ConversationDialog, GuideDialog, HelpBox, IssuesPanel, NoticeBar, exact_text, json_text, load_text
 from .core import Filter, FILTER_OPS
 from .extras import QualityDialog, ReadingPanel
 from .fmt import _local, fmt_bytes, fmt_int, fmt_num
@@ -1207,6 +1207,10 @@ class MainWindow(QMainWindow):
         self.banner.setStyleSheet("#banner { background: #fff1cc; } #banner QLabel { color: #3d2f00; }")
         self.banner.hide()
         lay.addWidget(self.banner)
+        self.notice = NoticeBar()
+        self.notice.check.connect(lambda: self.check_chats())
+        self.notice.never.connect(lambda: self.a_offer.trigger())
+        lay.addWidget(self.notice)
         lay.addWidget(self.filterbar)
         lay.addWidget(self.view)
         self.setCentralWidget(central)
@@ -1334,6 +1338,9 @@ class MainWindow(QMainWindow):
         self.a_panel.setShortcut(QKeySequence("F7"))
         self.a_panel.setToolTip(tr("Mostra per intero la cella o la riga corrente (F7)"))
         self.a_panel.setIcon(theme_icon(self, "FormatJustifyLeft", SP.SP_FileDialogDetailedView))
+        self.a_offer = self._act(tr("Avviso all'apertura di file con conversazioni o embedding"), self._toggle_offer,
+                                 tip=tr("Propone il controllo quando apri uno di questi file"), checkable=True)
+        self.a_offer.setChecked(self.settings.value("offer_check", True, type=bool))
         self.a_recovery = self._act(tr("&Recupero dopo un'interruzione"), self._toggle_recovery, checkable=True)
         self.a_recovery.setChecked(self.settings.value("recovery", True, type=bool))
         self.a_info = self._act(tr("&Informazioni sul file…"), self.show_info, "Ctrl+I", tr("Schema, compressione, metadati"), ("DialogInformation", SP.SP_FileDialogInfoView))
@@ -1441,7 +1448,8 @@ class MainWindow(QMainWindow):
                 self.a_autosize]),
             ("checks", tr("C&ontrolli"), [
                 self.a_chats, self.a_quality, None, self.a_fix, self.a_ignore, self.a_del_issue, self.a_prev_issue,
-                self.a_next_issue, None, self.a_compare, self.a_recheck, self.a_issues, None, self.a_guide]),
+                self.a_next_issue, None, self.a_compare, self.a_recheck, self.a_issues, self.a_offer, None,
+                self.a_guide]),
             ("view", tr("&Vista"), [
                 self.a_panel, None, self.a_sort_asc, self.a_sort_desc, self.a_sort_none, None,
                 self.a_focus_filter, self.a_filter_col, self.a_filter_value, self.a_filter_not, self.a_case,
@@ -1735,6 +1743,7 @@ class MainWindow(QMainWindow):
             self.settings.setValue("last_dir", os.path.dirname(path))
             rec = [p for p in (self.settings.value("recent", [], type=list) or []) if p != path]
             self.settings.setValue("recent", [path] + rec[:9])
+        self._offer_check()
         self.view.setFocus()
 
     def import_csv_dialog(self):
@@ -1972,6 +1981,17 @@ class MainWindow(QMainWindow):
             self.panel.show_cell(self.store, cur.row(), cur.column(), mark)
 
     # ---------------------------------------------------------- conversazioni
+    def _offer_check(self):
+        """Fascia per i file con conversazioni o embedding; il controllo parte solo se lo si chiede."""
+        wanted = self.store is not None and self.a_offer.isChecked() and self.issues.checker is None
+        self.notice.offer(*(chatcheck.looks_like(self.store) if wanted else (False, False)))
+
+    def _toggle_offer(self, on: bool):
+        self.settings.setValue("offer_check", on)
+        self._offer_check()
+        self.status(tr("Avviso attivo.") if on else
+                    tr("Avviso disattivato: si riattiva dalla scheda Controlli, con «{0}».", icons.name("offer")))
+
     def check_chats(self, reference=None):
         st = self.store
         if st is None:
@@ -1990,6 +2010,7 @@ class MainWindow(QMainWindow):
                 "numeri con la virgola."))
         elif ok:
             self._mark = None
+            self.notice.hide()
             self.issues.set_result(*res)
             self.ribbon.show_tab("checks")          # i pulsanti che servono adesso
             self.issues.show()

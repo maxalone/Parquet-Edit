@@ -179,6 +179,7 @@ I testi inglesi sono in `pqedit/i18n.py`, quelli spagnoli e russi in `pqedit/lan
 **Schede e pulsanti**
 - Il menu è una fila di schede: ognuna mostra i suoi pulsanti, con icona e nome. Ogni funzione ha il suo. Se un pulsante è spento, il suggerimento dice perché.
 - La scheda *Controlli* riunisce i controlli del dataset, delle conversazioni e degli embedding, e i comandi per correggere.
+- Se apri un file con conversazioni o embedding, una fascia propone il controllo. Non parte da solo; l'avviso si toglie e si rimette da *Controlli → Avviso all'apertura*.
 
 **Analisi**
 - Clic sull'intestazione per ordinare (crescente, decrescente, nessuno). Il testo è ordinato senza distinzione maiuscole/minuscole.
@@ -434,6 +435,7 @@ The English texts are in `pqedit/i18n.py`, the Spanish and Russian ones in `pqed
 **Tabs and buttons**
 - The menu is a row of tabs: each one shows its buttons, with an icon and a name. Every function has its own. When a button is off, its tooltip says why.
 - The *Checks* tab gathers the dataset, conversation and embedding checks, and the commands to fix issues.
+- When you open a file with conversations or embeddings, a bar offers the check. It never starts by itself; turn the notice off or on with *Checks → Notice on opening*.
 
 **Analysis**
 - Click the header to sort (ascending, descending, none). Text is sorted ignoring case.
