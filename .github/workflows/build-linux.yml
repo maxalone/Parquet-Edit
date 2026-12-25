@@ -1,0 +1,28 @@
+name: build-linux
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04      # la distribuzione piu' vecchia supportata
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Librerie di sistema per Qt
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y binutils libegl1 libgl1 libdbus-1-3 libfontconfig1 libglib2.0-0 \
+            libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 \
+            libxcb-util1 libxcb-xkb1 libxkbcommon-x11-0 libxkbcommon0 \
+            libxcb-randr0 libxcb-shape0 libxcb-shm0 libxcb-sync1 libxcb-xfixes0
+      - name: Build, test e selftest
+        run: bash build-linux.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ParquetEdit-linux-x86_64
+          path: dist/*.AppImage

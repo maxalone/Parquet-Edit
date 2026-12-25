@@ -1,6 +1,8 @@
 # Parquet Edit
 
-[English](README.en.md)
+[Italiano](#italiano) · [English](#english)
+
+## Italiano
 
 Editor desktop per file Apache Parquet: si apre e si usa come un foglio di calcolo, ma rispetta tipi, schema e metadati del file. Importa anche file CSV e JSONL.
 
@@ -10,7 +12,11 @@ Sito: [parquetedit.tangram.page](https://parquetedit.tangram.page) · Autore: **
 
 Python 3.10+, PySide6 (Qt 6), PyArrow 24+. Pacchetti per Windows e Linux; dai sorgenti dovrebbe funzionare anche su macOS, dove non è stato provato.
 
-## Linux
+### Installare su Windows
+
+Si installa dal [Microsoft Store](https://apps.microsoft.com/detail/9N03N290FCQT). Windows 10 versione 2004 o successiva.
+
+### Installare su Linux
 
 Scarica `ParquetEdit-VERSIONE-x86_64.AppImage` dalle [release](https://github.com/maxalone/Parquet-Edit/releases/latest), rendilo eseguibile e avvialo:
 
@@ -26,7 +32,7 @@ chmod +x ParquetEdit-*.AppImage && ./ParquetEdit-*.AppImage
 
 Per creare il pacchetto serve Ubuntu 22.04 o Mint 21, con Python 3.12: `bash build-linux.sh` scrive l'AppImage in `dist/`. Le librerie di sistema necessarie sono elencate in `.github/workflows/build-linux.yml`, che fa la stessa build su GitHub Actions. Lo script si ferma se manca una libreria o se il pacchetto richiede una glibc troppo recente.
 
-## Creare l'eseguibile Windows
+### Creare l'eseguibile Windows
 
 Serve Python 3.10 o successivo (`winget install Python.Python.3.12`). Dalla cartella del progetto:
 
@@ -38,12 +44,11 @@ Lo script crea `.venv`, installa le dipendenze, esegue i test, produce `dist\Par
 
 Opzioni:
 - `-OneFile` crea un unico `.exe`, più comodo da distribuire ma più lento ad avviarsi;
-- `-SkipTests` salta i test.
-
-- `-Msix` crea anche `dist\ParquetEdit-<versione>.msix` per il Microsoft Store.
+- `-SkipTests` salta i test;
+- `-Msix` crea anche `dist\ParquetEdit-<versione>.msix` per il Microsoft Store;
 - `-Force` sostituisce i pacchetti della stessa versione già presenti in `dist`. Senza, lo script si ferma prima di iniziare.
 
-### Pacchetto per il Microsoft Store
+#### Pacchetto per il Microsoft Store
 
 1. `msix\identita.json` contiene i valori di Partner Center → *Product identity*: devono coincidere esattamente.
 2. Lancia `powershell -ExecutionPolicy Bypass -File .\build.ps1 -Msix`. Se manca il Windows SDK, lo script scarica gli strumenti Microsoft da NuGet.
@@ -62,7 +67,11 @@ Avvio dai sorgenti, senza build:
 py -3 -m venv .venv; .\.venv\Scripts\pip install -r requirements.txt; .\.venv\Scripts\python run.py
 ```
 
-## Importare un CSV
+```bash
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/python run.py
+```
+
+### Importare un CSV
 
 Si può fare da *File → Importa CSV…* (Ctrl+Shift+O), da *Apri*, trascinando il file nella finestra oppure con `ParquetEditor.exe file.csv`. Si apre un'anteprima che mostra il formato rilevato automaticamente; ogni impostazione si può correggere:
 - **codifica**: UTF-8, UTF-8 con BOM, Windows-1252 o UTF-16 (il «Testo Unicode» di Excel);
@@ -88,7 +97,7 @@ Le righe con meno campi vengono completate con celle vuote. I campi in più comp
 
 Prestazioni: 1 milione di righe con virgola decimale e date italiane si importano in un paio di secondi.
 
-## Protezione dei dati
+### Protezione dei dati
 
 - **Modifiche esterne.** Se un altro programma riscrive il file mentre è aperto, l'editor avvisa e non lo sovrascrive senza conferma. Se si sceglie di sovrascrivere, la versione dell'altro programma resta in `nome.parquet.external.bak`.
 - **Tabelle Delta, Iceberg e Hudi.** I loro file si aprono in sola lettura, perché modificarli può danneggiare la tabella. *Modifica una copia* permette di lavorarci fuori dalla tabella. L'editor rifiuta anche di salvare un file dentro la cartella di una tabella. Il riconoscimento si basa sulle cartelle (`_delta_log`, `.hoodie`, `metadata/*.metadata.json`) e sui metadati del file.
@@ -96,7 +105,7 @@ Prestazioni: 1 milione di righe con virgola decimale e date italiane si importan
 - **Recupero dopo un'interruzione.** Ogni 30 secondi, se ci sono modifiche nuove, ne viene scritta una copia in `%LOCALAPPDATA%\ParquetEditor\recovery`. Se l'app si chiude in modo anomalo, al riavvio propone di recuperarle. La copia viene eliminata quando si salva o si scartano le modifiche. Contiene i dati in chiaro: si disattiva dal menu File. La cronologia di Annulla non viene recuperata.
 - **Colonna chiave.** *Colonne → Colonna chiave* fa rifiutare NULL e duplicati in quella colonna. Le righe nuove possono restare senza chiave fino al salvataggio. Parquet non prevede chiavi: la scelta è ricordata nelle preferenze, non nel file.
 
-## Dataset per l'AI
+### Dataset per l'AI
 
 ![Pannello di lettura con una conversazione](assets/screenshot-dataset.png)
 
@@ -105,7 +114,7 @@ Prestazioni: 1 milione di righe con virgola decimale e date italiane si importan
 - **Embedding.** Le liste di almeno 16 numeri con la virgola compaiono come «vettore · 1.536 valori»; il pannello ne mostra norma, minimo, massimo e media. Il contenuto resta completo in copia, modifica ed esportazione. La ricerca su tutte le colonne li salta.
 - **Controllo del dataset (Ctrl+Maiusc+D).** Conta NULL, testi vuoti, valori distinti e lunghezze, e trova le righe duplicate sulle colonne scelte. Le duplicate si possono mostrare o eliminare.
 
-## Lingua, date e numeri
+### Lingua, date e numeri
 
 L'interfaccia è in italiano se la prima lingua del sistema è l'italiano, in inglese in tutti gli altri casi. Si può scegliere da *Vista → Lingua / Language*; il cambio vale dal riavvio.
 
@@ -122,7 +131,7 @@ L'ordine delle date si può fissare da *Vista → Ordine delle date*. L'importaz
 
 I testi inglesi sono in `pqedit/i18n.py`: un test verifica che ogni testo abbia la traduzione.
 
-## Cosa fa
+### Cosa fa
 
 **Visualizzazione**
 - Griglia virtualizzata: milioni di righe scorrono senza rallentamenti.
@@ -168,7 +177,7 @@ I testi inglesi sono in `pqedit/i18n.py`: un test verifica che ogni testo abbia 
 - *Informazioni sul file* mostra schema ad albero, compressione, row group, versione del formato e metadati chiave/valore.
 - *Esporta vista in CSV* produce il formato standard oppure quello per l'Excel italiano (`;`, virgola decimale, BOM UTF-8).
 
-## Salvataggio: cosa viene preservato
+### Salvataggio: cosa viene preservato
 
 Parquet non si modifica sul posto: a ogni salvataggio il file viene riscritto per intero. Il salvataggio è atomico:
 1. scrittura in un file temporaneo nella stessa cartella;
@@ -190,7 +199,7 @@ I metadati `pandas` vengono rimossi solo se cambi la struttura delle colonne (ri
 
 Prima di salvare l'editor controlla che le colonne `NOT NULL` non contengano NULL, ad esempio nelle righe appena aggiunte, e indica le righe da completare.
 
-## Limiti da conoscere
+### Limiti da conoscere
 
 - Il file viene caricato interamente in memoria. Su un file compresso la RAM necessaria è spesso 3–10 volte la dimensione su disco. All'apertura l'editor stima la memoria necessaria e avvisa se supera quella disponibile. Per file più grandi della RAM questo non è lo strumento giusto: serve un motore SQL come DuckDB.
 - L'ordinamento con clic sull'intestazione riguarda solo la vista. Per salvare le righe in quell'ordine usa *Righe → Applica l'ordinamento ai dati*.
@@ -199,7 +208,7 @@ Prima di salvare l'editor controlla che le colonne `NOT NULL` non contengano NUL
 - Un solo file alla volta. I dataset partizionati (cartelle con molti `.parquet`) non sono supportati.
 - I tipi union e i tipi extension non standard si leggono ma non si modificano.
 
-## Prestazioni misurate
+### Prestazioni misurate
 
 File di 3 milioni di righe e 4 colonne, macchina virtuale a 2 core:
 
@@ -212,7 +221,7 @@ File di 3 milioni di righe e 4 colonne, macchina virtuale a 2 core:
 | Statistiche su una colonna intera | 0,1 s |
 | Salvataggio | 0,5 s |
 
-## Struttura del codice
+### Struttura del codice
 
 - `pqedit/core.py`: modello dati, senza Qt. Tipi, parsing e formattazione, modifiche come oggetti `Change` con `apply()`/`revert()`, viste ordinate/filtrate, salvataggio.
 - `pqedit/safety.py`, `pqedit/recovery.py`: modifiche esterne, tabelle, copie di recupero.
@@ -227,6 +236,246 @@ File di 3 milioni di righe e 4 colonne, macchina virtuale a 2 core:
 
 Gli errori imprevisti vengono mostrati con i dettagli e registrati in `%TEMP%\parquet-editor-errori.log`.
 
-## Licenza
+### Licenza
 
 Copyright 2026 Massimo Camplone. Distribuito con licenza [Apache 2.0](LICENSE): puoi usarlo, modificarlo e ridistribuirlo conservando i crediti contenuti in [NOTICE](NOTICE). I componenti di terze parti sono elencati in [msix/LICENZE-TERZE-PARTI.txt](msix/LICENZE-TERZE-PARTI.txt).
+
+---
+
+## English
+
+Desktop editor for Apache Parquet files. It opens and works like a spreadsheet, but respects the file's types, schema and metadata. It also imports CSV and JSONL files.
+
+![Parquet Edit](assets/screenshot-en.png)
+
+Website: [parquetedit.tangram.page](https://parquetedit.tangram.page/en/) · Author: **Massimo Camplone** - [tangram.page](https://tangram.page) · License: [Apache 2.0](LICENSE)
+
+Python 3.10+, PySide6 (Qt 6), PyArrow 24+. Packages for Windows and Linux; from source it should also work on macOS, where it is untested.
+
+### Install on Windows
+
+Install it from the [Microsoft Store](https://apps.microsoft.com/detail/9N03N290FCQT). Windows 10 version 2004 or later.
+
+### Install on Linux
+
+Download `ParquetEdit-VERSION-x86_64.AppImage` from the [releases](https://github.com/maxalone/Parquet-Edit/releases/latest), make it executable and start it:
+
+```bash
+chmod +x ParquetEdit-*.AppImage && ./ParquetEdit-*.AppImage
+```
+
+- Needs an x86_64 processor and glibc 2.34 or later: Ubuntu 22.04, Linux Mint 21, Debian 12, Fedora 36 and newer. Works on X11 and Wayland.
+- *Help → Show in the applications menu* (or `--install`) adds the menu entry and opens `.parquet` files with a double click. The same item, or `--uninstall`, removes it.
+- If the system cannot mount the AppImage (no FUSE), start it with `--appimage-extract-and-run`.
+- Saving through a symbolic link updates the file it points to. The file's permissions and group are kept, and a read-only file is not replaced.
+- Recovery copies and the error log are in `~/.local/share/ParquetEditor`.
+
+To build the package you need Ubuntu 22.04 or Mint 21, with Python 3.12: `bash build-linux.sh` writes the AppImage to `dist/`. The system libraries it needs are listed in `.github/workflows/build-linux.yml`, which does the same build on GitHub Actions. The script stops if a library is missing or if the package needs a glibc that is too recent.
+
+### Build the Windows executable
+
+You need Python 3.10 or later (`winget install Python.Python.3.12`). From the project folder:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\build.ps1
+```
+
+The script creates `.venv`, installs the dependencies, runs the tests, produces `dist\ParquetEditor\ParquetEditor.exe`, checks the executable with `--selftest` and creates `dist\ParquetEditor-<version>-win64.zip`, which is portable and needs no installation.
+
+Options:
+- `-OneFile` creates a single `.exe`, easier to distribute but slower to start;
+- `-SkipTests` skips the tests;
+- `-Msix` also creates `dist\ParquetEdit-<version>.msix` for the Microsoft Store;
+- `-Force` replaces packages of the same version already in `dist`. Without it, the script stops before starting.
+
+#### Microsoft Store package
+
+1. `msix\identita.json` holds the values from Partner Center → *Product identity*: they must match exactly.
+2. Run `powershell -ExecutionPolicy Bypass -File .\build.ps1 -Msix`. If the Windows SDK is missing, the script downloads Microsoft's tools from NuGet.
+3. Local test (needs Windows Developer Mode): `Add-AppxPackage -Register "$env:LOCALAPPDATA\ParquetEditor-build\msix\stage\AppxManifest.xml"`.
+4. Upload `dist\ParquetEdit-<version>.msix` to Partner Center. Do not sign it: Microsoft does.
+
+The listing and privacy texts are in `msix\SCHEDA-STORE.md` (Italian) and `msix\STORE-LISTING-EN.md` (English). The version (`APP_VERSION` in `pqedit\ui.py`) must increase with every submission.
+
+Alternatively, the `.github/workflows/build-windows.yml` workflow does the same build on GitHub Actions (started by hand or by a `v*` tag) and publishes the zip as an artifact.
+
+To open `.parquet` files with a double click: right-click a file → *Open with* → *Choose another app* → select `ParquetEditor.exe` → *Always*.
+
+Run from source, without building:
+
+```powershell
+py -3 -m venv .venv; .\.venv\Scripts\pip install -r requirements.txt; .\.venv\Scripts\python run.py
+```
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/python run.py
+```
+
+### Import a CSV
+
+Use *File → Import CSV…* (Ctrl+Shift+O), *Open*, drag the file into the window, or run `ParquetEditor.exe file.csv`. A preview shows the format that was detected; every setting can be corrected:
+- **encoding**: UTF-8, UTF-8 with BOM, Windows-1252 or UTF-16 (Excel's "Unicode Text");
+- **separator**: comma, semicolon, tab or vertical bar;
+- **decimal separator**: point or comma, with thousands (`1.234,56`);
+- **header**: whether the first row holds the column names;
+- **`sep=;` line** that Excel puts at the top: recognized and skipped.
+
+For each column the preview shows the name, the detected type (which you can change) and some examples. Columns can be excluded.
+
+Types are detected with some rules designed for Italian data:
+- values with leading zeros (postcodes, codes) stay text;
+- `NA` in a text column stays `NA` (for example the province of Naples). `-`, `N/D` and `NULL` count as NULL only in numeric and date columns;
+- `dd/mm/yyyy` dates, `sì/no` booleans and timestamps with a time zone are recognized.
+
+Destination:
+- **New file**: creates a new file to save as `.parquet`. If you close without saving, the editor asks.
+- **Append to the open file**: CSV columns are matched by name (ignoring case) and you can change the matching. Values are converted to the type of the target column. Added rows are green, and one Ctrl+Z removes them all.
+
+Every value is checked during the import. If one cannot be converted, the import stops and reports the row and value. Otherwise you can turn on the option that converts such values to NULL, and the final summary says how many there were.
+
+Rows with fewer fields are completed with empty cells. Extra fields appear as additional columns in the preview; if they fall beyond the sample they are ignored, and the summary says so.
+
+Performance: 1 million rows with decimal commas and Italian dates are imported in a couple of seconds.
+
+### Data protection
+
+- **External changes.** If another program rewrites the file while it is open, the editor warns you and does not overwrite it without confirmation. If you choose to overwrite it, the other program's version is kept in `name.parquet.external.bak`.
+- **Delta, Iceberg and Hudi tables.** Their files open read-only, because editing them can damage the table. *Edit a copy* lets you work on them outside the table. The editor also refuses to save a file inside a table's folder. Detection is based on folders (`_delta_log`, `.hoodie`, `metadata/*.metadata.json`) and on the file's metadata.
+- **`.bak` copy.** It holds the file as it was when opened: later saves in the same session do not touch it.
+- **Recovery after a crash.** Every 30 seconds, if there are new changes, a copy is written to `%LOCALAPPDATA%\ParquetEditor\recovery`. If the app closes unexpectedly, it offers to recover them at the next start. The copy is deleted when you save or discard the changes. It holds the data unencrypted: you can turn it off in the File menu. The Undo history is not recovered.
+- **Key column.** *Columns → Key column* makes the editor reject NULLs and duplicates in that column. New rows can stay without a key until you save. Parquet has no keys: the choice is remembered in the preferences, not in the file.
+
+### AI datasets
+
+![Reading pane with a conversation](assets/screenshot-dataset.png)
+
+- **JSONL.** Imports and exports files with one JSON object per line; it also reads a `.json` file with an array of objects. Text stays text, even if it looks like a date or a number. Columns that mix different types become JSON text, and the summary lists them. On export, exact decimals, dates and binary values become text; NaN and infinity become `null`.
+- **Reading pane (F7).** Shows the whole cell or the whole row. `role`/`content` and `from`/`value` conversations are split by message.
+- **Embeddings.** Lists of at least 16 floating-point numbers appear as "vector · 1,536 values"; the pane shows their norm, minimum, maximum and mean. The content stays complete when you copy, edit or export. Searching all columns skips them.
+- **Dataset check (Ctrl+Shift+D).** Counts NULLs, empty texts, distinct values and lengths, and finds duplicate rows on the columns you choose. Duplicates can be shown or deleted.
+
+### Language, dates and numbers
+
+The interface is in Italian if Italian is the first system language, in English otherwise. You can choose it in *View → Lingua / Language*; the change applies at the next start.
+
+The language also changes how typed, pasted or converted values are read:
+
+| | Italian | English |
+|---|---|---|
+| `03/04/2026` | 3 April | rejected as ambiguous |
+| `31/12/2026`, `12/31/2026` | only the first | both, because they are not ambiguous |
+| `3,14` | 3.14 | rejected |
+| `1,234` | 1.234 | 1234 |
+
+You can set the order of dates in *View → Date order*. CSV import has its own setting, which recognizes the order when the file contains at least one day after the 12th. Dates with dots (`31.12.2026`) are always day.month.year.
+
+The English texts are in `pqedit/i18n.py`: a test checks that every text has a translation.
+
+### What it does
+
+**Display**
+- Virtualized grid: millions of rows scroll without slowing down.
+- `NULL` is shown in grey italics, distinct from the empty string.
+- Numbers are aligned to the right.
+- Long texts and JSON have a tooltip with the full value.
+
+**Editing**
+- Double click, press F2 or type directly in the cell. Enter confirms and moves down.
+- Every value is checked against the column type. If it is not valid, the editor stays open and shows what is wrong and an example of the right format.
+- Accepted formats, besides the standard ones:
+  - dates such as `31/12/2024`;
+  - decimals with a comma (`3,14`), with the Italian interface;
+  - `sì/no/vero/falso/1/0` booleans;
+  - timestamps with a time zone: without an offset the column's zone is used, or you can give the offset (`+01:00`).
+- Nested types (struct, list, map) are edited as JSON in a dedicated window (Ctrl+E), with a *Format JSON* button. The same window edits long or multi-line texts.
+- `Del` sets NULL. It is blocked on `NOT NULL` columns.
+
+**Colors**
+- Cells changed and not yet saved: yellow.
+- New rows (inserted, duplicated or imported): green.
+- Changed columns: `●` in the header.
+- The highlights disappear after saving. Undo is still available (150 steps) and, if you go back past the save point, cells are highlighted again.
+
+**Rows and columns**
+- Rows: insert above or below, duplicate, delete.
+- Columns: add (with a type and an initial value of your choice), rename, move (also by dragging the header), delete.
+- *Change type* converts the column. If some values cannot be converted without loss, the operation stops and reports the rows to fix. From text it also accepts Italian dates and decimal commas.
+
+**Excel**
+- Copy and paste compatible with Excel, including multi-line values.
+- A single value pasted onto several cells fills them all.
+- If the pasted data goes past the end of the table, the editor offers to add the missing rows. If a pasted value is not valid, the whole paste is cancelled, with a list of the errors.
+
+**Analysis**
+- Click the header to sort (ascending, descending, none). Text is sorted ignoring case.
+- Column filters: contains, =, ≠, >, ≥, <, ≤, is NULL. From the cell menu: *Filter by this value* / *Exclude this value*.
+- Find and replace. Replacing acts only on visible rows and only on text columns.
+- Status bar: sum, average, minimum and maximum of the selection, as in Excel.
+- *Column profile* shows distinct values, minimum, maximum and the most frequent values.
+
+**File**
+- *File information* shows the schema as a tree, compression, row groups, format version and key/value metadata.
+- *Export view to CSV* produces the standard format or the one for Italian Excel (`;`, decimal comma, UTF-8 BOM).
+
+### Saving: what is preserved
+
+Parquet files are not edited in place: every save rewrites the whole file. Saving is atomic:
+1. write to a temporary file in the same folder;
+2. read it back to check the number of rows;
+3. copy the file as it was when opened to `name.parquet.bak` (can be turned off in the File menu);
+4. replace the file.
+
+If something fails, the original is not touched. If the file is open in another program (Power BI, Excel, …) the editor tells you instead of damaging it.
+
+These are kept:
+- schema, nullability (`NOT NULL`) and field metadata;
+- the file's key/value metadata;
+- dictionary columns (such as pandas categories);
+- the compression codec, unless you choose another one in *File → Compression when saving*;
+- row group size and format version;
+- INT96 timestamps (Spark, Databricks and Synapse files).
+
+`pandas` metadata is removed only if you change the structure of the columns (rename, add, type), because it would no longer match. Column statistics are recalculated.
+
+Before saving, the editor checks that `NOT NULL` columns contain no NULLs, for example in rows you have just added, and reports the rows to complete.
+
+### Known limits
+
+- The whole file is loaded into memory. For a compressed file, the RAM needed is often 3–10 times the size on disk. When opening a file the editor estimates the memory needed and warns you if it exceeds what is available. For files larger than your RAM this is not the right tool: use an SQL engine such as DuckDB.
+- Sorting by clicking the header affects only the view. To save the rows in that order use *Rows → Apply sort order to the data*.
+- A change that touches more than 20,000 cells of a column (replace all, NULL on a whole column, large paste) is recorded as a replacement of the column. Single cells are not highlighted in yellow: the `●` appears in the header. Undo works as usual.
+- CSV import reads one file at a time. The CSV is read entirely into memory, like Parquet files.
+- One file at a time. Partitioned datasets (folders with many `.parquet` files) are not supported.
+- Union types and non-standard extension types can be read but not edited.
+
+### Measured performance
+
+File with 3 million rows and 4 columns, on a 2-core virtual machine:
+
+| Operation | Time |
+|---|---|
+| Open | 0.2 s |
+| Sort | 0.6 s |
+| Filter | 0.2 s |
+| Replace 600,000 cells | 0.5 s |
+| Statistics on a whole column | 0.1 s |
+| Save | 0.5 s |
+
+### Code structure
+
+- `pqedit/core.py`: data model, without Qt. Types, parsing and formatting, changes as `Change` objects with `apply()`/`revert()`, sorted and filtered views, saving.
+- `pqedit/safety.py`, `pqedit/recovery.py`: external changes, tables, recovery copies.
+- `pqedit/jsonl.py`, `pqedit/quality.py`: JSONL and dataset check.
+- `pqedit/extras.py`: reading pane and dataset check window.
+- `pqedit/desktop.py`, `linux/`: Linux desktop integration and AppImage creation.
+- `pqedit/i18n.py`: language selection and English texts.
+- `pqedit/csvimport.py`: CSV import (format detection, type inference, checked conversion).
+- `pqedit/ui.py`: PySide6 interface.
+- `pqedit/selftest.py`: self-diagnosis of the executable (`ParquetEditor.exe --selftest`, result in `%TEMP%\parquet-editor-selftest.log`).
+- `tests/`: 133 tests (core, CSV, JSONL, data protection, languages, MSIX and interface in offscreen mode). Run them with `$env:QT_QPA_PLATFORM='offscreen'; .\.venv\Scripts\python -m pytest -q tests`.
+
+Unexpected errors are shown with their details and logged in `%TEMP%\parquet-editor-errori.log`.
+
+### License
+
+Copyright 2026 Massimo Camplone. Distributed under the [Apache 2.0](LICENSE) license: you can use, modify and redistribute it as long as you keep the credits in [NOTICE](NOTICE). Third-party components are listed in [msix/LICENZE-TERZE-PARTI.txt](msix/LICENZE-TERZE-PARTI.txt).
