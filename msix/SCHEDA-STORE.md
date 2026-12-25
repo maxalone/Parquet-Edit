@@ -26,7 +26,7 @@ Interfaccia in italiano, inglese, spagnolo e russo, scelta in base alla lingua d
 ## Parole chiave
 parquet, csv, jsonl, arrow, dataset, editor
 
-## Novità della 1.4.0
+## Novità della 1.4.1
 Nuovo controllo per i dataset di AI: trova ruoli fuori ordine, messaggi vuoti, risposte mancanti, possibili chiavi e dati personali, embedding anomali, e apre ogni problema nel punto da correggere. Interfaccia anche in spagnolo e russo. I CSV russi di Excel (Windows-1251) si importano senza testi illeggibili. In spagnolo e in russo numeri e date seguono le abitudini del Paese. Dal menu Aiuto si apre la pagina degli aggiornamenti.
 
 ## Categoria

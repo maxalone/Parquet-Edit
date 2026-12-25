@@ -26,7 +26,7 @@ Interfaz en español, inglés, italiano y ruso, elegida según el idioma de Wind
 ## Palabras clave
 parquet, csv, jsonl, arrow, dataset, editor
 
-## Novedades de la 1.4.0
+## Novedades de la 1.4.1
 Nueva comprobación para datasets de IA: encuentra roles desordenados, mensajes vacíos, respuestas que faltan, posibles claves y datos personales, embeddings anómalos, y abre cada incidencia en el punto que hay que corregir. Interfaz en español y en ruso. Los números y las fechas siguen las costumbres de tu país: coma o punto decimal según la configuración de Windows. Desde el menú Ayuda se abre la página de actualizaciones.
 
 ## Enlaces
