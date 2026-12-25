@@ -24,7 +24,7 @@ Scarica `ParquetEdit-VERSIONE-x86_64.AppImage` dalle [release](https://github.co
 chmod +x ParquetEdit-*.AppImage && ./ParquetEdit-*.AppImage
 ```
 
-- Richiede un processore x86_64 e glibc 2.34 o successiva: Ubuntu 22.04, Linux Mint 21, Debian 12, Fedora 36 e versioni più recenti. Funziona con X11 e Wayland.
+- Richiede un processore x86_64 e glibc 2.35 o successiva: Ubuntu 22.04, Linux Mint 21, Debian 12, Fedora 36 e versioni più recenti. Funziona con X11 e Wayland.
 - *Aiuto → Mostra nel menu delle applicazioni* (oppure `--install`) aggiunge la voce di menu e apre i `.parquet` con un doppio clic. La stessa voce, o `--uninstall`, la toglie.
 - Se il sistema non può montare l'AppImage (FUSE assente), avvialo con `--appimage-extract-and-run`.
 - Salvando attraverso un link simbolico viene aggiornato il file a cui punta. Permessi e gruppo del file si mantengono; un file in sola lettura non viene sostituito.
@@ -274,7 +274,7 @@ Download `ParquetEdit-VERSION-x86_64.AppImage` from the [releases](https://githu
 chmod +x ParquetEdit-*.AppImage && ./ParquetEdit-*.AppImage
 ```
 
-- Needs an x86_64 processor and glibc 2.34 or later: Ubuntu 22.04, Linux Mint 21, Debian 12, Fedora 36 and newer. Works on X11 and Wayland.
+- Needs an x86_64 processor and glibc 2.35 or later: Ubuntu 22.04, Linux Mint 21, Debian 12, Fedora 36 and newer. Works on X11 and Wayland.
 - *Help → Show in the applications menu* (or `--install`) adds the menu entry and opens `.parquet` files with a double click. The same item, or `--uninstall`, removes it.
 - If the system cannot mount the AppImage (no FUSE), start it with `--appimage-extract-and-run`.
 - Saving through a symbolic link updates the file it points to. The file's permissions and group are kept, and a read-only file is not replaced.
