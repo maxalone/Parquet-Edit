@@ -1,6 +1,7 @@
-"""Integrazione con il desktop Linux: voce di menu, icona e tipo di file per l'AppImage. Nessuna dipendenza da Qt."""
+"""Integrazione con il sistema: menu, icona e tipo di file per l'AppImage, pagina degli aggiornamenti. Senza Qt."""
 from __future__ import annotations
 
+import ctypes
 import os
 import shutil
 import subprocess
@@ -8,6 +9,24 @@ import sys
 
 APP_ID = "page.tangram.ParquetEdit"
 PARQUET_MIME = "application/vnd.apache.parquet"
+STORE_UPDATES = "ms-windows-store://downloadsandupdates"
+STORE_PAGE = "https://apps.microsoft.com/detail/9N03N290FCQT"
+RELEASES_PAGE = "https://github.com/maxalone/Parquet-Edit/releases/latest"
+
+
+def store_app() -> bool:
+    """Vero se l'app gira dal pacchetto MSIX installato, che il Microsoft Store aggiorna da solo."""
+    if sys.platform != "win32":
+        return False
+    size = ctypes.c_uint32(0)
+    return ctypes.windll.kernel32.GetCurrentPackageFullName(ctypes.byref(size), None) == 122   # buffer insufficiente
+
+
+def updates_url() -> str:
+    """Pagina da cui aggiornare. L'app non controlla la versione in rete: la apre soltanto, su richiesta."""
+    if sys.platform != "win32":
+        return RELEASES_PAGE
+    return STORE_UPDATES if store_app() else STORE_PAGE
 
 
 def restore_env(env=None):

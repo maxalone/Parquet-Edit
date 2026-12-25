@@ -17,9 +17,9 @@ import numpy as np
 import pyarrow as pa
 
 from PySide6.QtCore import (QAbstractTableModel, QDateTime, QEvent, QEventLoop, QLibraryInfo, QLocale, QModelIndex,
-                            QObject, QPoint, QSettings, QTranslator,
+                            QObject, QPoint, QSettings, QTranslator, QUrl,
                             QThread, QTimer, Qt, Signal, QItemSelectionModel, QItemSelection, QRectF)
-from PySide6.QtGui import (QAction, QActionGroup, QBrush, QColor, QFont, QFontDatabase, QGuiApplication,
+from PySide6.QtGui import (QAction, QActionGroup, QBrush, QColor, QDesktopServices, QFont, QFontDatabase, QGuiApplication,
                            QIcon, QKeySequence, QPainter, QPixmap, QUndoCommand, QUndoStack, QPen)
 from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QGridLayout, QRadioButton, QTableWidget,
                                QTableWidgetItem, QApplication, QCheckBox,
@@ -1310,6 +1310,7 @@ class MainWindow(QMainWindow):
             self._choice(self.date_group, label, code, code == core.FORMATS.date_order, self.choose_date_order)
         self.a_shortcuts = self._act(tr("&Scorciatoie da tastiera"), self.show_shortcuts, "F1")
         self.a_about = self._act(tr("&Informazioni su ") + APP_NAME, self.about)
+        self.a_updates = self._act(tr("Verifica &aggiornamenti…"), self.check_updates)
         self.a_desktop = self._act(tr("Mostra nel &menu delle applicazioni"), self.toggle_desktop, checkable=True)
         self.a_desktop.setVisible(desktop.available())
         self.a_desktop.setChecked(desktop.installed())
@@ -1386,6 +1387,7 @@ class MainWindow(QMainWindow):
         m = mb.addMenu(tr("&Aiuto"))
         m.addAction(self.a_shortcuts)
         m.addAction(self.a_desktop)
+        m.addAction(self.a_updates)
         m.addAction(self.a_about)
 
         tb = QToolBar(tr("Principale"))
@@ -2702,8 +2704,12 @@ class MainWindow(QMainWindow):
         else:
             self.status(tr("Voce rimossa dal menu delle applicazioni."))
 
-    def about(self):
-        QMessageBox.about(self, APP_NAME,
+    def check_updates(self):
+        url = desktop.updates_url()
+        if not QDesktopServices.openUrl(QUrl(url)):
+            QMessageBox.warning(self, APP_NAME, tr("Impossibile aprire la pagina degli aggiornamenti:\n{0}", url))
+
+    def about(self):        QMessageBox.about(self, APP_NAME,
                           tr("<h3>{0} {1}</h3><p>Editor di file Apache Parquet, con importazione CSV.</p><p>Autore: "
                              "<b>{2}</b><br>Sito professionale: <a href='{3}'>Tangram.page</a></p><p>Apache Arrow {4} "
                              "· Qt (PySide6), licenza LGPLv3</p><p>Il file viene riscritto per intero a ogni "

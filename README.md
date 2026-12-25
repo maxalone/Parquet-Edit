@@ -14,7 +14,7 @@ Python 3.10+, PySide6 (Qt 6), PyArrow 24+. Pacchetti per Windows e Linux; dai so
 
 ### Installare su Windows
 
-Si installa dal [Microsoft Store](https://apps.microsoft.com/detail/9N03N290FCQT). Windows 10 versione 2004 o successiva.
+Si installa dal [Microsoft Store](https://apps.microsoft.com/detail/9N03N290FCQT). Windows 10 versione 2004 o successiva. Lo Store aggiorna l'app; *Aiuto → Verifica aggiornamenti…* apre la sua pagina degli aggiornamenti.
 
 ### Installare su Linux
 
@@ -28,6 +28,7 @@ chmod +x ParquetEdit-*.AppImage && ./ParquetEdit-*.AppImage
 - *Aiuto → Mostra nel menu delle applicazioni* (oppure `--install`) aggiunge la voce di menu e apre i `.parquet` con un doppio clic. La stessa voce, o `--uninstall`, la toglie.
 - Se il sistema non può montare l'AppImage (FUSE assente), avvialo con `--appimage-extract-and-run`.
 - Salvando attraverso un link simbolico viene aggiornato il file a cui punta. Permessi e gruppo del file si mantengono; un file in sola lettura non viene sostituito.
+- L'AppImage non si aggiorna da solo: *Aiuto → Verifica aggiornamenti…* apre la pagina dell'ultima versione.
 - Copie di recupero e log degli errori sono in `~/.local/share/ParquetEditor`.
 
 Per creare il pacchetto serve Ubuntu 22.04 o Mint 21, con Python 3.12: `bash build-linux.sh` scrive l'AppImage in `dist/`. Le librerie di sistema necessarie sono elencate in `.github/workflows/build-linux.yml`, che fa la stessa build su GitHub Actions. Lo script si ferma se manca una libreria o se il pacchetto richiede una glibc troppo recente.
@@ -232,7 +233,7 @@ File di 3 milioni di righe e 4 colonne, macchina virtuale a 2 core:
 - `pqedit/csvimport.py`: importazione CSV (rilevamento del formato, inferenza dei tipi, conversione verificata).
 - `pqedit/ui.py`: interfaccia PySide6.
 - `pqedit/selftest.py`: autodiagnosi dell'eseguibile (`ParquetEditor.exe --selftest`, esito in `%TEMP%\parquet-editor-selftest.log`).
-- `tests/`: 133 test (core, CSV, JSONL, protezione dei dati, lingue, MSIX e interfaccia in modalità offscreen). Si eseguono con `$env:QT_QPA_PLATFORM='offscreen'; .\.venv\Scripts\python -m pytest -q tests`.
+- `tests/`: 135 test (core, CSV, JSONL, protezione dei dati, lingue, MSIX e interfaccia in modalità offscreen). Si eseguono con `$env:QT_QPA_PLATFORM='offscreen'; .\.venv\Scripts\python -m pytest -q tests`.
 
 Gli errori imprevisti vengono mostrati con i dettagli e registrati in `%TEMP%\parquet-editor-errori.log`.
 
@@ -254,7 +255,7 @@ Python 3.10+, PySide6 (Qt 6), PyArrow 24+. Packages for Windows and Linux; from 
 
 ### Install on Windows
 
-Install it from the [Microsoft Store](https://apps.microsoft.com/detail/9N03N290FCQT). Windows 10 version 2004 or later.
+Install it from the [Microsoft Store](https://apps.microsoft.com/detail/9N03N290FCQT). Windows 10 version 2004 or later. The Store updates the app; *Help → Check for updates…* opens its updates page.
 
 ### Install on Linux
 
@@ -268,6 +269,7 @@ chmod +x ParquetEdit-*.AppImage && ./ParquetEdit-*.AppImage
 - *Help → Show in the applications menu* (or `--install`) adds the menu entry and opens `.parquet` files with a double click. The same item, or `--uninstall`, removes it.
 - If the system cannot mount the AppImage (no FUSE), start it with `--appimage-extract-and-run`.
 - Saving through a symbolic link updates the file it points to. The file's permissions and group are kept, and a read-only file is not replaced.
+- The AppImage does not update itself: *Help → Check for updates…* opens the page of the latest version.
 - Recovery copies and the error log are in `~/.local/share/ParquetEditor`.
 
 To build the package you need Ubuntu 22.04 or Mint 21, with Python 3.12: `bash build-linux.sh` writes the AppImage to `dist/`. The system libraries it needs are listed in `.github/workflows/build-linux.yml`, which does the same build on GitHub Actions. The script stops if a library is missing or if the package needs a glibc that is too recent.
@@ -472,7 +474,7 @@ File with 3 million rows and 4 columns, on a 2-core virtual machine:
 - `pqedit/csvimport.py`: CSV import (format detection, type inference, checked conversion).
 - `pqedit/ui.py`: PySide6 interface.
 - `pqedit/selftest.py`: self-diagnosis of the executable (`ParquetEditor.exe --selftest`, result in `%TEMP%\parquet-editor-selftest.log`).
-- `tests/`: 133 tests (core, CSV, JSONL, data protection, languages, MSIX and interface in offscreen mode). Run them with `$env:QT_QPA_PLATFORM='offscreen'; .\.venv\Scripts\python -m pytest -q tests`.
+- `tests/`: 135 tests (core, CSV, JSONL, data protection, languages, MSIX and interface in offscreen mode). Run them with `$env:QT_QPA_PLATFORM='offscreen'; .\.venv\Scripts\python -m pytest -q tests`.
 
 Unexpected errors are shown with their details and logged in `%TEMP%\parquet-editor-errori.log`.
 

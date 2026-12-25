@@ -52,7 +52,7 @@ Parquet Edit non raccoglie, non trasmette e non condivide dati personali. I file
 
 Sul tuo computer vengono conservati: posizione della finestra, elenco dei file recenti, ultima cartella usata, preferenze e, in caso di errore, un registro nella cartella temporanea. Mentre ci sono modifiche non salvate, una copia di recupero dei dati resta in una cartella locale del tuo profilo e viene eliminata quando salvi o scarti; puoi disattivarla dal menu File. Al salvataggio viene creata una copia .bak accanto al file; puoi disattivarla dal menu File.
 
-Il link al sito dell'autore si apre nel browser solo se lo selezioni. Microsoft Store può raccogliere dati su installazioni ed errori secondo la propria informativa.
+Il link al sito dell'autore e la pagina degli aggiornamenti si aprono solo se li selezioni: l'applicazione non controlla da sola se ci sono nuove versioni. Microsoft Store può raccogliere dati su installazioni ed errori secondo la propria informativa.
 
 Titolare e contatti: Massimo Camplone, tramite https://tangram.page
 Ultimo aggiornamento: 22 dicembre 2026

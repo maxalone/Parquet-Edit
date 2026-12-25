@@ -352,6 +352,8 @@ EN = {
     "&Colonne": "&Columns",
     "&Vista": "&View",
     "&Aiuto": "&Help",
+    "Verifica &aggiornamenti…": "Check for &updates…",
+    "Impossibile aprire la pagina degli aggiornamenti:\n{0}": "Could not open the updates page:\n{0}",
     "Principale": "Main",
     "Annulla": "Undo",
     "Annulla: {0} (Ctrl+Z)": "Undo: {0} (Ctrl+Z)",

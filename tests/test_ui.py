@@ -299,3 +299,25 @@ def test_about_shows_author_with_clickable_link(win):
     QTimer.singleShot(200, grab)
     win.about()
     assert "Massimo Camplone" in seen["text"] and "https://tangram.page" in seen["text"] and seen["ext"]
+
+
+def test_updates_page(monkeypatch):
+    from pqedit import desktop
+    monkeypatch.setattr(desktop.sys, "platform", "linux")
+    assert not desktop.store_app() and desktop.updates_url() == desktop.RELEASES_PAGE
+    monkeypatch.setattr(desktop.sys, "platform", "win32")
+    for store, url in ((True, desktop.STORE_UPDATES), (False, desktop.STORE_PAGE)):
+        monkeypatch.setattr(desktop, "store_app", lambda s=store: s)
+        assert desktop.updates_url() == url
+
+
+def test_check_updates_only_opens_the_page(win, monkeypatch):
+    from pqedit import desktop
+    opened, warned = [], []
+    monkeypatch.setattr(desktop, "updates_url", lambda: "https://example.invalid/x")
+    monkeypatch.setattr(QMessageBox, "warning", lambda *a, **k: warned.append(a[-1]))
+    for ok in (True, False):
+        monkeypatch.setattr(ui.QDesktopServices, "openUrl", lambda u, ok=ok: opened.append(u.toString()) or ok)
+        win.a_updates.trigger()
+    assert opened == ["https://example.invalid/x"] * 2
+    assert len(warned) == 1 and "https://example.invalid/x" in warned[0]
