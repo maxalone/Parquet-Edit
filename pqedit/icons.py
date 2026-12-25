@@ -98,6 +98,8 @@ ICONS = {
     "about": _circle(12, 12, 9) + " * M12 8v.1 M12 11.5V16.5",
 }
 
+WARNING = "M12 3.5L22 20.5H2z * M12 10v5 M12 17.7v.1"         # riquadro del problema, non e' un pulsante
+
 # etichette brevi, nell'ordine italiano, inglese, spagnolo, russo; il nome completo resta nel suggerimento
 LABELS = {
     "new": ("Nuovo", "New", "Nuevo", "Создать"),
@@ -189,8 +191,8 @@ def label(key: str, metrics) -> str:
     return "\n".join(min(options, key=lambda o: max(map(metrics.horizontalAdvance, o))))
 
 
-def _pixmap(key: str, size: int, color: str, accent: str, opacity: float = 1) -> QPixmap:
-    main, _, extra = ICONS[key].partition("*")
+def pixmap(key: str, size: int, color: str, accent: str, opacity: float = 1) -> QPixmap:
+    main, _, extra = ICONS.get(key, WARNING).partition("*")
     path = "<path d='{}' stroke='{}'/>"
     svg = ("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke-width='1.7' "
            "stroke-linecap='round' stroke-linejoin='round'>"
@@ -213,8 +215,8 @@ def icon(key: str, palette: QPalette) -> QIcon:
     out = QIcon()
     M, S = QIcon.Mode, QIcon.State
     for size in (20, 24, 30, 36, 48, 72):
-        out.addPixmap(_pixmap(key, size, color, accent), M.Normal, S.Off)
-        out.addPixmap(_pixmap(key, size, color, color, 0.35), M.Disabled, S.Off)
-        out.addPixmap(_pixmap(key, size, on, on), M.Normal, S.On)
-        out.addPixmap(_pixmap(key, size, on, on, 0.5), M.Disabled, S.On)
+        out.addPixmap(pixmap(key, size, color, accent), M.Normal, S.Off)
+        out.addPixmap(pixmap(key, size, color, color, 0.35), M.Disabled, S.Off)
+        out.addPixmap(pixmap(key, size, on, on), M.Normal, S.On)
+        out.addPixmap(pixmap(key, size, on, on, 0.5), M.Disabled, S.On)
     return out

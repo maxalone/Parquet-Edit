@@ -78,7 +78,7 @@ def test_icons_and_labels_are_complete(win):
         texts = [v[n] for v in icons.LABELS.values()]
         assert all(texts) and len(set(texts)) == len(texts), lang
     for key in keys:
-        assert not icons._pixmap(key, 24, "#000", "#00f").toImage().allGray(), key       # si vede anche l'accento
+        assert not icons.pixmap(key, 24, "#000", "#00f").toImage().allGray(), key       # si vede anche l'accento
 
 
 def test_shortcuts_work_from_any_tab(win, tmp_path):

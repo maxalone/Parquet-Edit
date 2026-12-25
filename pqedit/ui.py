@@ -30,8 +30,8 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QGridLayout, QRa
                                QTextBrowser, QToolBar, QToolButton, QToolTip, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from . import chatcheck, core, csvimport, desktop, guide, i18n, jsonl
-from .chatui import ConversationDialog, GuideDialog, IssuesPanel, exact_text, json_text, load_text
+from . import chatcheck, core, csvimport, desktop, i18n, jsonl
+from .chatui import ConversationDialog, GuideDialog, HelpBox, IssuesPanel, exact_text, json_text, load_text
 from .core import Filter, FILTER_OPS
 from .extras import QualityDialog, ReadingPanel
 from .fmt import _local, fmt_bytes, fmt_int, fmt_num
@@ -475,19 +475,20 @@ class GridView(QTableView):
 # ----------------------------------------------------------------- dialoghi
 
 class CellDialog(QDialog):
-    def __init__(self, parent, col: core.Column, text: Optional[str], note: str = ""):
+    def __init__(self, parent, col: core.Column, text: Optional[str], issue=None):
         super().__init__(parent)
         self.col, self.result_arr = col, None
         self.setWindowTitle(tr("Modifica «{0}»", col.name))
         self.resize(620, 420)
         lay = QVBoxLayout(self)
-        if note:
-            n = QLabel(note)
-            n.setTextFormat(Qt.TextFormat.RichText)
-            n.setWordWrap(True)
-            lay.addWidget(n)
-        lay.addWidget(QLabel(f"<b>{html.escape(col.name)}</b> — <code>{html.escape(str(col.type))}</code> "
-                             f"({core.type_label(col.type)})"))
+        if issue is not None:
+            box = HelpBox()
+            box.show_issue(issue)
+            lay.addWidget(box)
+        head = QLabel(f"<b>{html.escape(col.name)}</b> — <code>{html.escape(str(col.type))}</code> "
+                      f"({core.type_label(col.type)})")
+        head.setWordWrap(True)          # i tipi annidati sono lunghi: la finestra non deve allargarsi
+        lay.addWidget(head)
         self.edit = QPlainTextEdit()
         self.edit.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
         if text is not None and core.is_nested(col.type):
@@ -2039,7 +2040,7 @@ class MainWindow(QMainWindow):
         except (ValueError, RecursionError):
             value = None
         if not (isinstance(value, list) and value and all(isinstance(m, dict) for m in value)):
-            self.edit_in_dialog(idx, guide.short_html(issue.code))     # non e' una conversazione: resta la modifica come testo
+            self.edit_in_dialog(idx, issue)     # non e' una conversazione: resta la modifica come testo
         else:
             dlg = ConversationDialog(self, tr("Correggi la conversazione · riga {0}", fmt_int(idx.row() + 1)), value, text,
                                      issue.message or 0, issue.find,
@@ -2437,12 +2438,12 @@ class MainWindow(QMainWindow):
             if not self.model.push(core.Compound(changes), tr("Imposta NULL")):
                 return
 
-    def edit_in_dialog(self, index: QModelIndex, note: str = ""):
+    def edit_in_dialog(self, index: QModelIndex, issue=None):
         if self.store is None or not index.isValid():
             return
         col = self.model.column(index.column())
         rid = self.model.row_id(index.row())
-        dlg = CellDialog(self, col, self.model.text(index.row(), index.column()), note)
+        dlg = CellDialog(self, col, self.model.text(index.row(), index.column()), issue)
         if dlg.exec() == QDialog.DialogCode.Accepted and dlg.result_arr is not None:
             if not self.model.push(core.CellsChange(self.store, [(rid, col.key, dlg.result_arr)]), tr("Modifica «{0}»", col.name)):
                 return

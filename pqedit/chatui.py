@@ -7,11 +7,11 @@ from collections import Counter
 from typing import Optional
 
 import numpy as np
-from PySide6.QtCore import QAbstractTableModel, QItemSelectionModel, QModelIndex, Qt, Signal
+from PySide6.QtCore import QAbstractTableModel, QEvent, QItemSelectionModel, QModelIndex, Qt, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
-from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QDockWidget, QHBoxLayout,
+from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QDockWidget, QFrame, QHBoxLayout,
                                QHeaderView, QLabel, QListWidget, QPlainTextEdit, QPushButton, QSplitter, QTableView,
-                               QVBoxLayout, QWidget, QTextBrowser)
+                               QVBoxLayout, QWidget, QTextBrowser, QApplication)
 
 from . import chatcheck, core, guide, icons
 from .chatcheck import Issue, kind_label, message_keys
@@ -58,6 +58,72 @@ def dump_like(value, original: Optional[str]) -> str:
         except (ValueError, RecursionError):
             pass
     return json.dumps(value, ensure_ascii=False)
+
+
+# ------------------------------------------------------------------ riquadro del problema
+
+class HelpBox(QFrame):
+    """Il problema scelto, in evidenza: che cosa non va, perche' e come si corregge; a destra il pulsante per farlo."""
+
+    def __init__(self, button: Optional[QPushButton] = None, parent=None):
+        super().__init__(parent)
+        self.setObjectName("help_box")
+        self._dark = None
+        row = QHBoxLayout(self)
+        row.setContentsMargins(10, 6, 10, 6)
+        row.setSpacing(10)
+        self.mark = QLabel()
+        row.addWidget(self.mark, 0, Qt.AlignmentFlag.AlignTop)
+        col = QVBoxLayout()
+        col.setSpacing(2)
+        self.title = QLabel()
+        self.title.setTextFormat(Qt.TextFormat.PlainText)
+        f = self.title.font()
+        f.setBold(True)
+        f.setPointSizeF(f.pointSizeF() + 1)
+        self.title.setFont(f)
+        self.text = QLabel()
+        self.text.setTextFormat(Qt.TextFormat.RichText)
+        for w in (self.title, self.text):
+            w.setWordWrap(True)
+            col.addWidget(w)
+        row.addLayout(col, 1)
+        self.button = button
+        if button is not None:
+            button.setObjectName("main_button")
+            row.addWidget(button, 0, Qt.AlignmentFlag.AlignVCenter)
+        self._colors()
+
+    def show_issue(self, issue: Optional[Issue]):
+        if issue is not None:
+            self.title.setText(issue.detail or guide.explain(issue.code)[0])
+            self.text.setText(guide.short_html(issue.code))
+        self.setVisible(issue is not None)
+
+    def _colors(self):
+        dark = QApplication.palette().window().color().lightness() < 128
+        if dark == self._dark:
+            return
+        self._dark = dark
+        back, line, text, main, over, on, off, off_text = \
+            ("#3b3014", "#e0a526", "#ffffff", "#4cc2ff", "#7dd3ff", "#000000", "#4a4a4a", "#b0b0b0") if dark else \
+            ("#fff4d1", "#b87900", "#1a1a1a", "#0067c0", "#00539c", "#ffffff", "#d6d6d6", "#5f5f5f")
+        self.setStyleSheet(
+            f"#help_box {{ background: {back}; border: 1px solid {line}; border-left: 5px solid {line}; border-radius: 6px; }}"
+            f"#help_box QLabel {{ color: {text}; background: transparent; }}"
+            f"#main_button {{ background: {main}; color: {on}; border: 2px solid {main}; border-radius: 5px;"
+            " padding: 6px 16px; font-weight: bold; }"
+            f"#main_button:hover {{ background: {over}; }} #main_button:focus {{ border-color: {text}; }}"
+            f"#main_button:disabled {{ background: {off}; color: {off_text}; border-color: {off}; }}")
+        ratio = self.devicePixelRatioF()
+        pm = icons.pixmap("warning", round(28 * ratio), line, text)
+        pm.setDevicePixelRatio(ratio)
+        self.mark.setPixmap(pm)
+
+    def changeEvent(self, e):
+        super().changeEvent(e)
+        if e.type() in (QEvent.Type.PaletteChange, QEvent.Type.ApplicationPaletteChange) and hasattr(self, "button"):
+            self._colors()
 
 
 # ------------------------------------------------------------------ elenco
@@ -140,7 +206,7 @@ class IssuesPanel(QDockWidget):
         self.b_compare = QPushButton(tr("Confronta con il test…"))
         self.b_compare.setToolTip(tr("Cerca le conversazioni presenti anche in un altro file, per esempio il test"))
         self.b_check = QPushButton(tr("Ricontrolla tutto"))
-        for b in (self.b_fix, self.b_ignore, self.b_delete):
+        for b in (self.b_ignore, self.b_delete):
             top.addWidget(b)
         top.addStretch(1)
         top.addWidget(self.b_compare)
@@ -149,9 +215,7 @@ class IssuesPanel(QDockWidget):
         self.b_guide.setToolTip(tr("Tutti i problemi possibili, con spiegazione ed esempio"))
         top.addWidget(self.b_guide)
         lay.addLayout(top)
-        self.help = QLabel()            # che cosa non va nel problema scelto e come si risolve
-        self.help.setTextFormat(Qt.TextFormat.RichText)
-        self.help.setWordWrap(True)
+        self.help = HelpBox(self.b_fix)         # che cosa non va nel problema scelto e come si risolve
         lay.addWidget(self.help)
         self.table = QTableView()
         self.model = IssueModel(self)
@@ -347,8 +411,7 @@ class IssuesPanel(QDockWidget):
 
     def _sync(self):
         why, it = self.why_not(), self.current()
-        self.help.setText(guide.short_html(it.code) if it else "")
-        self.help.setVisible(it is not None)
+        self.help.show_issue(it)
         for b, k in ((self.b_fix, "fix"), (self.b_delete, "delete"), (self.b_ignore, "ignore"),
                      (self.b_compare, "compare"), (self.b_check, "check")):
             if b.property("tip") is None:
@@ -371,7 +434,7 @@ class ConversationDialog(QDialog):
         self.setWindowTitle(title)
         self.resize(920, 600)
         lay = QVBoxLayout(self)
-        if problem:
+        if problem and issue is None:
             p = QLabel(problem)
             p.setTextFormat(Qt.TextFormat.PlainText)
             p.setWordWrap(True)
@@ -381,21 +444,18 @@ class ConversationDialog(QDialog):
             lay.addWidget(p)
         self.issue, self.column, self.b_propose = issue, column, None
         if issue is not None:
-            h = QLabel(guide.short_html(issue.code))
-            h.setTextFormat(Qt.TextFormat.RichText)
-            h.setWordWrap(True)
-            lay.addWidget(h)
             plan = guide.propose(self.msgs, column, issue.code, issue.detail, issue.find, issue.message)
             if plan:
-                row = QHBoxLayout()
                 self.b_propose = QPushButton(plan.label)
                 self.b_propose.setAutoDefault(False)
                 self.b_propose.clicked.connect(self.apply_proposal)
                 self.propose_note = QLabel(tr("Correzione proposta: la vedi qui sotto prima di confermare con OK."))
                 self.propose_note.setWordWrap(True)
-                row.addWidget(self.b_propose)
-                row.addWidget(self.propose_note, 1)
-                lay.addLayout(row)
+            self.help = HelpBox(self.b_propose)
+            self.help.show_issue(issue)
+            lay.addWidget(self.help)
+            if plan:
+                lay.addWidget(self.propose_note)
         split = QSplitter()
         left = QWidget()
         ll = QVBoxLayout(left)

@@ -158,7 +158,7 @@ def win(tmp_path, monkeypatch):
 
 def test_window_shows_and_applies_the_proposal(win, monkeypatch):
     panel = win.issues
-    assert "Perché è un problema" in panel.help.text() and "«Correggi»" in panel.help.text()
+    assert "Perché è un problema" in panel.help.text.text() and "«Correggi»" in panel.help.text.text()
     answer = [QDialog.DialogCode.Rejected]
 
     def run(d):
@@ -202,3 +202,46 @@ def test_guide_opens_on_the_chosen_issue(win, monkeypatch):
     win.a_guide.trigger()
     assert seen[-1][1] == "empty_chat"
     assert all(i.code in guide.TEXTS for v in chatcheck.Checker(win.store).run().values() for i in v)
+
+
+def test_explanation_stands_out(win):
+    """Il riquadro ha titolo, icona, testo leggibile grande come l'elenco e il pulsante Correggi accanto."""
+    panel, box = win.issues, win.issues.help
+    for n, it in enumerate(panel.model.items):
+        panel._select(n)
+        assert not box.isHidden() and box.title.text() == it.detail and box.title.font().bold()
+        assert box.text.text() == guide.short_html(it.code) and box.text.text().count("<br>") == 1
+    assert box.isAncestorOf(panel.b_fix) and not box.mark.pixmap().isNull()
+    assert box.text.font().pointSizeF() >= panel.table.font().pointSizeF()
+    panel.clear()
+    assert box.isHidden()
+
+
+@pytest.mark.parametrize("dark", [True, False])
+def test_explanation_colors_are_readable(win, dark):
+    import re
+    from PySide6.QtGui import QColor, QPalette
+
+    def light(c):
+        v = [x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in QColor(c).getRgbF()[:3]]
+        return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]
+
+    def contrast(a, b):
+        a, b = sorted((light(a), light(b)))
+        return (b + 0.05) / (a + 0.05)
+    app = ui.QApplication.instance()
+    old = app.palette()
+    try:
+        app.setPalette(QPalette(QColor("#202020" if dark else "#f3f3f3")))
+        box = win.issues.help
+        box._colors()
+        css = box.styleSheet()
+        back, line = re.search(r"#help_box \{ background: (#\w+); border: 1px solid (#\w+)", css).groups()
+        text = re.search(r"QLabel \{ color: (#\w+)", css).group(1)
+        assert contrast(back, text) > 7 and contrast(back, line) > 3
+        pairs = re.findall(r"#main_button(?::disabled)? \{ background: (#\w+); color: (#\w+)", css)
+        assert len(pairs) == 2 and all(contrast(*c) > 4.5 for c in pairs[:1]) and contrast(*pairs[1]) > 3
+        assert box._dark is dark
+    finally:
+        app.setPalette(old)
+        win.issues.help._colors()
