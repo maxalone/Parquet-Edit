@@ -187,7 +187,7 @@ def test_text_editor_shows_the_explanation(win, monkeypatch):
     monkeypatch.setattr(QDialog, "exec", lambda d: seen.append([x.text() for x in d.findChildren(ui.QLabel)]) or 0)
     for it in [i for i in win.issues.model.items if i.code in ("empty_chat", "vector_zero")]:
         win.fix_issue(it)
-        assert guide.short_html(it.code) in seen[-1]
+        assert guide.short_html(it.code, inside=True) in seen[-1]
     assert len(seen) == 2
 
 
@@ -245,3 +245,21 @@ def test_explanation_colors_are_readable(win, dark):
     finally:
         app.setPalette(old)
         win.issues.help._colors()
+
+
+def test_inside_the_window_the_first_step_is_already_done():
+    try:
+        for lang in i18n.LANGUAGES:
+            i18n.set_language(lang)
+            fix = i18n.tr("Correggi…").rstrip("…")
+            for code in guide.TEXTS:
+                outside, inside = guide.explain(code)[2], guide.explain(code, inside=True)[2]
+                assert f"«{fix}»" not in inside and f"“{fix}”" not in inside, (lang, code)
+                assert inside[0].isupper() and len(inside) > 20, (lang, code, inside)
+                assert (inside == outside) == (fix not in outside), (lang, code)
+        i18n.set_language("it")
+        assert guide.explain("two_in_row", True)[2].startswith("Togli il messaggio di troppo")
+        assert guide.explain("system_late", True)[2].startswith("Premi «Sposta su» finché")
+        assert guide.explain("unknown_role", True)[2].startswith("In «Ruolo» scegli")
+    finally:
+        i18n.set_language("it")

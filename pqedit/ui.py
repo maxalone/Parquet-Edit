@@ -482,7 +482,7 @@ class CellDialog(QDialog):
         self.resize(620, 420)
         lay = QVBoxLayout(self)
         if issue is not None:
-            box = HelpBox()
+            box = HelpBox(inside=True)
             box.show_issue(issue)
             lay.addWidget(box)
         head = QLabel(f"<b>{html.escape(col.name)}</b> — <code>{html.escape(str(col.type))}</code> "

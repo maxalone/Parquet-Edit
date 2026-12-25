@@ -65,10 +65,10 @@ def dump_like(value, original: Optional[str]) -> str:
 class HelpBox(QFrame):
     """Il problema scelto, in evidenza: che cosa non va, perche' e come si corregge; a destra il pulsante per farlo."""
 
-    def __init__(self, button: Optional[QPushButton] = None, parent=None):
+    def __init__(self, button: Optional[QPushButton] = None, inside: bool = False, parent=None):
         super().__init__(parent)
         self.setObjectName("help_box")
-        self._dark = None
+        self._dark, self.inside = None, inside      # inside: nella finestra aperta da «Correggi»
         row = QHBoxLayout(self)
         row.setContentsMargins(10, 6, 10, 6)
         row.setSpacing(10)
@@ -97,7 +97,7 @@ class HelpBox(QFrame):
     def show_issue(self, issue: Optional[Issue]):
         if issue is not None:
             self.title.setText(issue.detail or guide.explain(issue.code)[0])
-            self.text.setText(guide.short_html(issue.code))
+            self.text.setText(guide.short_html(issue.code, self.inside))
         self.setVisible(issue is not None)
 
     def _colors(self):
@@ -451,7 +451,7 @@ class ConversationDialog(QDialog):
                 self.b_propose.clicked.connect(self.apply_proposal)
                 self.propose_note = QLabel(tr("Correzione proposta: la vedi qui sotto prima di confermare con OK."))
                 self.propose_note.setWordWrap(True)
-            self.help = HelpBox(self.b_propose)
+            self.help = HelpBox(self.b_propose, inside=True)
             self.help.show_issue(issue)
             lay.addWidget(self.help)
             if plan:

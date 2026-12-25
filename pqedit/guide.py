@@ -254,9 +254,21 @@ def _names() -> dict:
     return {k: v.rstrip("…:") for k, v in names.items()}
 
 
-def explain(code: str) -> tuple:
-    """(titolo, perche' e' un problema, come si corregge) nella lingua in uso."""
+_THEN = re.compile(r"(Premi|Press|Pulsa|Нажмите) [«“]\{fix\}[»”](?:, poi|, then| y luego|, luego|, затем) ")
+_FIX = re.compile(r"(?:Premi|Press|Pulsa|Нажмите) [«“]\{fix\}[»”](?:\.| e| and| y| и) ", re.IGNORECASE)
+
+
+def _inside(how: str) -> str:
+    """Le istruzioni per chi ha gia' premuto «Correggi»: partono dal passo dopo."""
+    how = _FIX.sub("", _THEN.sub(r"\1 ", how))
+    return how[0].upper() + how[1:]
+
+
+def explain(code: str, inside: bool = False) -> tuple:
+    """(titolo, perche' e' un problema, come si corregge) nella lingua in uso. inside: nella finestra di correzione."""
     title, why, how = TEXTS[code][i18n.language()]
+    if inside:
+        how = _inside(how)
     names = _names()
     return title, why, how.format(**names)
 
@@ -265,9 +277,9 @@ def example(code: str) -> str:
     return EXAMPLES[code].replace("{removed}", tr("[rimosso]"))
 
 
-def short_html(code: str) -> str:
+def short_html(code: str, inside: bool = False) -> str:
     """Le due righe mostrate nel pannello e nella finestra di correzione."""
-    _, why, how = explain(code)
+    _, why, how = explain(code, inside)
     return (f"<b>{html.escape(tr('Perché è un problema:'))}</b> {html.escape(why)}<br>"
             f"<b>{html.escape(tr('Come si corregge:'))}</b> {html.escape(how)}")
 
