@@ -33,6 +33,18 @@ chmod +x ParquetEdit-*.AppImage && ./ParquetEdit-*.AppImage
 
 Per creare il pacchetto serve Ubuntu 22.04 o Mint 21, con Python 3.12: `bash build-linux.sh` scrive l'AppImage in `dist/`. Le librerie di sistema necessarie sono elencate in `.github/workflows/build-linux.yml`, che fa la stessa build su GitHub Actions. Lo script si ferma se manca una libreria o se il pacchetto richiede una glibc troppo recente.
 
+### Plugin per VS Code e code-server
+
+![Il plugin in VS Code: elenco dei problemi, conversazione e spiegazione](docs/vscode/issues-it.png)
+
+Il controllo di conversazioni ed embedding si può usare anche dentro VS Code, senza installare l'app. Serve quando i file sono su un server: con Remote-SSH, con code-server e quindi dal browser con [Open OnDemand](https://openondemand.org).
+
+- Apre `.parquet` e `.jsonl`, elenca i problemi, li spiega e permette di correggerli. Non è una griglia: mostra solo le righe con problemi.
+- I dati si elaborano sulla macchina dove stanno i file. Servono Python 3.9 o successivo, PyArrow e NumPy; il plugin cerca da solo gli ambienti che li contengono.
+- **Installare:** cerca «Parquet Edit: dataset checks» tra le estensioni. È su [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=Tangrampage.chat-dataset-checks), per VS Code, e su [Open VSX](https://open-vsx.org/extension/Tangrampage/chat-dataset-checks), per code-server.
+- **Per tutti gli utenti di un cluster:** un ruolo Ansible installa plugin e Python. Si scarica dalle [release](https://github.com/maxalone/Parquet-Edit/releases) che cominciano con «plugin-vscode». È stato provato in ambienti di test con Ubuntu e Rocky Linux 9, non ancora su un cluster reale.
+- Provato su Linux, in code-server. Non ancora provato su Windows e macOS.
+
 ### Creare l'eseguibile Windows
 
 Serve Python 3.10 o successivo (`winget install Python.Python.3.12`). Dalla cartella del progetto:
@@ -288,6 +300,18 @@ chmod +x ParquetEdit-*.AppImage && ./ParquetEdit-*.AppImage
 - Recovery copies and the error log are in `~/.local/share/ParquetEditor`.
 
 To build the package you need Ubuntu 22.04 or Mint 21, with Python 3.12: `bash build-linux.sh` writes the AppImage to `dist/`. The system libraries it needs are listed in `.github/workflows/build-linux.yml`, which does the same build on GitHub Actions. The script stops if a library is missing or if the package needs a glibc that is too recent.
+
+### Extension for VS Code and code-server
+
+![The extension in VS Code: list of issues, conversation and explanation](docs/vscode/issues-en.png)
+
+The conversation and embedding checks also work inside VS Code, without installing the app. This helps when the files are on a server: with Remote-SSH, or with code-server and therefore from the browser with [Open OnDemand](https://openondemand.org).
+
+- It opens `.parquet` and `.jsonl`, lists the issues, explains them and lets you fix them. It is not a grid: it only shows rows with issues.
+- The data is processed on the machine that holds the files. It needs Python 3.9 or later, PyArrow and NumPy; the extension looks for environments that include them.
+- **Install:** search for “Parquet Edit: dataset checks” among the extensions. It is on the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=Tangrampage.chat-dataset-checks), for VS Code, and on [Open VSX](https://open-vsx.org/extension/Tangrampage/chat-dataset-checks), for code-server.
+- **For all users of a cluster:** an Ansible role installs the extension and Python. Download it from the [releases](https://github.com/maxalone/Parquet-Edit/releases) whose name starts with “plugin-vscode”. It was tested in test environments with Ubuntu and Rocky Linux 9, not yet on a real cluster.
+- Tested on Linux, in code-server. Not yet tested on Windows and macOS.
 
 ### Build the Windows executable
 
