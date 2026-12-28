@@ -43,6 +43,32 @@ class ParseError(ValueError):
     """Valore digitato non convertibile nel tipo della colonna."""
 
 
+def json_reason(msg: str) -> str:
+    """Il motivo di json.JSONDecodeError nella lingua in uso; se Python ne aggiunge uno nuovo resta in inglese."""
+    return {"Expecting ',' delimiter": tr("manca una virgola o una parentesi di chiusura"),
+            "Expecting ':' delimiter": tr("mancano i due punti dopo il nome di un campo"),
+            "Expecting property name enclosed in double quotes": tr("serve il nome di un campo tra virgolette doppie"),
+            "Expecting value": tr("manca un valore"),
+            "Unterminated string starting at": tr("virgolette aperte e mai chiuse"),
+            "Extra data": tr("c'è altro testo dopo la fine"),
+            "Illegal trailing comma before end of object": tr("virgola di troppo prima della parentesi di chiusura"),
+            "Illegal trailing comma before end of array": tr("virgola di troppo prima della parentesi di chiusura"),
+            "Invalid control character at": tr("a capo o tabulazione dentro un testo: si scrivono \\n e \\t"),
+            "Invalid \\escape": tr("barra rovesciata seguita da un carattere non ammesso"),
+            "Invalid \\uXXXX escape": tr("codice \\u incompleto: servono quattro cifre esadecimali")}.get(msg.rstrip(": "), msg)
+
+
+def json_error(e: Exception) -> str:
+    """Perche' un testo non e' JSON, e in che punto."""
+    if isinstance(e, json.JSONDecodeError):
+        if e.lineno > 1:
+            return tr("{0} (riga {1}, colonna {2})", json_reason(e.msg), e.lineno, e.colno)
+        return tr("{0} (carattere {1})", json_reason(e.msg), e.pos + 1)
+    if isinstance(e, UnicodeDecodeError):
+        return tr("non è testo UTF-8")
+    return tr("troppi livelli di parentesi") if isinstance(e, RecursionError) else str(e)
+
+
 class EditorError(Exception):
     """Errore da mostrare all'utente cosi' com'e'."""
 
@@ -565,7 +591,7 @@ def parse_value(text: Optional[str], t: pa.DataType, nullable: bool = True,
     except ParseError:
         raise
     except json.JSONDecodeError as e:
-        raise ParseError(tr("JSON non valido ({0}, carattere {1}). Formato atteso: {2}", e.msg, e.pos + 1, type_example(t))) from None
+        raise ParseError(tr("JSON non valido ({0}, carattere {1}). Formato atteso: {2}", json_reason(e.msg), e.pos + 1, type_example(t))) from None
     except (ValueError, TypeError, OverflowError, decimal.InvalidOperation, *_ARROW_ERRORS) as e:
         detail = ""
         msg = str(e)
@@ -760,7 +786,7 @@ class DataStore:
         self.original_signature = self.signature()
         self.disk_stamp: Optional[tuple] = None      # file su disco com'era all'apertura o all'ultimo salvataggio
         self.backed_up: set = set()                  # file di cui questa sessione ha gia' creato il .bak
-        self.source = None                           # righe del JSONL importato (jsonl.Source)
+        self.source = None                           # righe del JSONL aperto o importato (jsonl.Source)
         self.read_only: Optional[str] = None         # "Delta", "Iceberg", "Hudi": il file fa parte di una tabella
         self.key_col: Optional[int] = None           # colonna chiave scelta dall'utente
         self.mark_saved()
@@ -1263,11 +1289,25 @@ class DataStore:
             problems.append(tr("Colonna chiave «{0}»: {1}.", self.key_column().name, p))
         return problems
 
+    @property
+    def file(self) -> Optional[str]:
+        """Il file su cui scrive Salva: un Parquet o un JSONL. None se il documento non ne ha ancora uno."""
+        return self.info.path if self.info else self.source.path if self.source else None
+
+    def broken_rows(self, ids=None) -> np.ndarray:
+        """Righe del JSONL che non sono oggetti JSON: hanno solo il testo, non i valori."""
+        ids = self.rows if ids is None else np.asarray(ids, dtype=np.int64)
+        return ids[np.isin(ids, list(self.source.broken))] if self.source and self.source.broken else ids[:0]
+
+    def valid_rows(self, ids=None) -> np.ndarray:
+        ids = self.rows if ids is None else np.asarray(ids, dtype=np.int64)
+        return ids[~np.isin(ids, list(self.source.broken))] if self.source and self.source.broken else ids
+
     def changed_on_disk(self, path: Optional[str] = None) -> bool:
         """Vero se il file aperto e' stato riscritto da un altro programma. Un file sparito non conta."""
-        if self.info is None or self.disk_stamp is None or (path and not safety.same_path(path, self.info.path)):
+        if self.file is None or self.disk_stamp is None or (path and not safety.same_path(path, self.file)):
             return False
-        now = safety.stamp(self.info.path)
+        now = safety.stamp(self.file)
         return now is not None and now != self.disk_stamp
 
     def _backup(self, path: str, external: bool):
@@ -1279,8 +1319,8 @@ class DataStore:
             safety.copy_atomic(path, path + ".bak")
         self.backed_up.add(name)
 
-    def save(self, path: str, codec: Optional[str] = None, backup: bool = True, overwrite_external: bool = False,
-             progress: Optional[Callable[[int, int], None]] = None) -> FileInfo:
+    def write_file(self, path: str, write: Callable[[str], None], backup: bool, overwrite_external: bool) -> str:
+        """Sostituisce path in un colpo solo. write(file temporaneo) scrive e verifica. Ritorna il percorso assoluto."""
         problems = self.validate()
         if problems:
             raise EditorError(tr("Impossibile salvare:\n• ") + "\n• ".join(problems[:20]))
@@ -1292,33 +1332,15 @@ class DataStore:
                                  "sovrascritto."))
         if self.changed_on_disk(path) and not overwrite_external:
             raise changed
-        info = self.info
-        codec = codec or (info.main_codec if info else "snappy")
-        version = info.format_version if info and info.format_version in ("1.0", "2.4", "2.6") else "2.6"
-        int96 = bool(info and info.int96)
-        rg = info.row_group_rows if info and info.num_row_groups > 1 and info.row_group_rows else 1_048_576
         path = os.path.abspath(path)
         target = safety.real_target(path)
         if safety.not_writable(target):
             raise EditorError(tr("Il file è in sola lettura: cambiane i permessi o usa «Salva con nome»."))
         tmp = os.path.join(os.path.dirname(target), f".{os.path.basename(target)}.{os.getpid()}.tmp")
-        schema = self.output_schema()
-        n = len(self.rows)
-        steps = max(1, -(-n // rg))
         try:
             if os.path.exists(target):
                 safety.private_tmp(tmp)
-            with pq.ParquetWriter(tmp, schema, compression=codec, version=version,
-                                  use_deprecated_int96_timestamps=int96, write_statistics=True) as w:
-                for i, start in enumerate(range(0, n, rg)):
-                    w.write_table(self._batch(self.rows[start:start + rg], schema), row_group_size=rg)
-                    if progress:
-                        progress(i + 1, steps)
-            with pa.OSFile(tmp, "rb") as fh:
-                written = pq.ParquetFile(fh).metadata.num_rows
-            if written != n:
-                raise EditorError(tr("Verifica fallita: scritte {0} righe invece di {1}. Il file originale non è stato "
-                                     "toccato.", written, n))
+            write(tmp)
             external = self.changed_on_disk(path)       # ricontrolla: la scrittura puo' durare a lungo
             if external and not overwrite_external:
                 raise changed
@@ -1338,9 +1360,40 @@ class DataStore:
             except OSError:
                 pass
             raise
+        self.mark_saved()
+        return path
+
+    def save(self, path: str, codec: Optional[str] = None, backup: bool = True, overwrite_external: bool = False,
+             progress: Optional[Callable[[int, int], None]] = None) -> FileInfo:
+        """Scrive un Parquet. Per un JSONL c'e' jsonl.save."""
+        if len(self.broken_rows()):
+            raise EditorError(tr("Le righe JSONL non valide non possono entrare in un file Parquet: correggile o eliminale."))
+        info = self.info
+        codec = codec or (info.main_codec if info else "snappy")
+        version = info.format_version if info and info.format_version in ("1.0", "2.4", "2.6") else "2.6"
+        int96 = bool(info and info.int96)
+        rg = info.row_group_rows if info and info.num_row_groups > 1 and info.row_group_rows else 1_048_576
+        n = len(self.rows)
+        steps = max(1, -(-n // rg))
+
+        def write(tmp: str):
+            schema = self.output_schema()
+            with pq.ParquetWriter(tmp, schema, compression=codec, version=version,
+                                  use_deprecated_int96_timestamps=int96, write_statistics=True) as w:
+                for i, start in enumerate(range(0, n, rg)):
+                    w.write_table(self._batch(self.rows[start:start + rg], schema), row_group_size=rg)
+                    if progress:
+                        progress(i + 1, steps)
+            with pa.OSFile(tmp, "rb") as fh:
+                written = pq.ParquetFile(fh).metadata.num_rows
+            if written != n:
+                raise EditorError(tr("Verifica fallita: scritte {0} righe invece di {1}. Il file originale non è stato "
+                                     "toccato.", written, n))
+        path = self.write_file(path, write, backup, overwrite_external)
         self.info = inspect(path)
         self.disk_stamp = safety.stamp(path)
-        self.mark_saved()
+        if self.source:
+            self.source.path = None         # da qui in poi il documento e' il Parquet
         return self.info
 
     def export_csv(self, path: str, excel_it: bool = False, ids=None):
@@ -1570,6 +1623,9 @@ class Compound(Change):
 
 def duplicate_rows(store: DataStore, src_ids: np.ndarray) -> Change:
     ids = store.allocate_row_ids(len(src_ids))
+    if store.source:
+        for old, new in zip(src_ids, ids):
+            store.source.copy_row(int(old), int(new))
     changes: list[Change] = [RowsInsert(store, ids, int(src_ids[-1]))]
     for c in store.columns:
         if c.key != store.key_col:          # una chiave copiata sarebbe un duplicato: resta da compilare
@@ -1584,3 +1640,7 @@ def touches(change: Change, key: int) -> bool:
     if isinstance(change, CellsChange):
         return any(k == key for _, k, _ in change.states)
     return isinstance(change, ColumnReplace) and key in (change.old_key, change.new.key)
+
+
+def adds_column(change: Change) -> bool:
+    return isinstance(change, ColumnAdd) or (isinstance(change, Compound) and any(adds_column(c) for c in change.changes))

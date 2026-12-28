@@ -436,14 +436,11 @@ EN = {
     "Importazione di {0}…": "Importing {0}…",
     "Importa {0} righe da {1}": "Import {0} rows from {1}",
     "Importate {0} righe e {1} colonne da {2}": "Imported {0} rows and {1} columns from {2}",
-    ", oppure File → Esporta vista in JSONL per riscrivere il JSONL":
-        ", or File → Export view to JSONL to write the JSONL again",
     ". Salva (Ctrl+S) per creare il file Parquet": ". Save (Ctrl+S) to create the Parquet file",
     "(nessuno)": "(none)",
     "dati.parquet": "data.parquet",
     "dati.csv": "data.csv",
     "Salva con nome": "Save as",
-    "File Parquet (*.parquet);;Tutti i file (*)": "Parquet files (*.parquet);;All files (*)",
     "Salvataggio di {0}…": "Saving {0}…",
     "Salvato: {0} righe, {1}, compressione {2}": "Saved: {0} rows, {1}, {2} compression",
     "Salvare le modifiche a «{0}»?": "Save changes to “{0}”?",
@@ -741,9 +738,6 @@ EN = {
     "Cambia in {0}": "Change to {0}",
     "Sposta all'inizio": "Move to the top",
     "Sostituisci con {0}": "Replace with {0}",
-    "Correzione proposta: la vedi qui sotto prima di confermare con OK.": "Suggested fix: you see it below before confirming with OK.",
-    "La conversazione è già cambiata: la correzione proposta non serve più.": "The conversation has already changed: the suggested fix is no longer needed.",
-    "Fatto: controlla il risultato e premi OK. Con Annulla non cambia niente.": "Done: check the result and press OK. With Cancel nothing changes.",
     "Tutti i problemi possibili, con spiegazione ed esempio": "Every possible issue, with an explanation and an example",
     "Guida ai problemi": "Issue guide",
     "&Guida ai problemi…": "Issue &guide…",
@@ -808,6 +802,70 @@ EN = {
     # ---- struttura del file
     "Row group:": "Row group:",
     "Schema": "Schema",
+    # ---- JSONL come documento
+    "Verifica fallita: il file originale non è stato toccato.":
+        "Verification failed: the original file was not touched.",
+    "Una riga JSONL deve essere un solo oggetto JSON {...}.":
+        "A JSONL line must be a single JSON object {...}.",
+    "Le righe JSONL non valide non possono entrare in un file Parquet: correggile o eliminale.":
+        "Invalid JSONL lines cannot go into a Parquet file: fix them or delete them.",
+    "La riga non è un oggetto JSON valido: {0}":
+        "The line is not a valid JSON object: {0}",
+    "Riga non valida":
+        "Invalid line",
+    "Riga non valida: doppio clic per correggerla":
+        "Invalid line: double-click to fix it",
+    "Righe non valide:":
+        "Invalid lines:",
+    "Righe non valide in questo file: {0}. Restano nel file come sono finché non le correggi o le elimini.":
+        "Invalid lines in this file: {0}. They stay in the file as they are until you fix or delete them.",
+    "(riga intera)":
+        "(whole line)",
+    "Togli la correzione proposta":
+        "Remove the suggested fix",
+    "la correzione è già qui sotto. Controllala e premi OK. Con Annulla non cambia niente.":
+        "the fix is already below. Check it and press OK. With Cancel nothing changes.",
+    "Correzione tolta: la conversazione è di nuovo com'era. Correggila qui sotto.":
+        "Suggested fix removed: the conversation is back as it was. Correct it below.",
+    "La riga {0} non è valida: prima correggila per intero (doppio clic).":
+        "Line {0} is invalid: fix the whole line first (double-click).",
+    " · {0} righe non valide lasciate come sono":
+        " · {0} invalid lines left as they are",
+    " · {0} righe non valide lasciate fuori":
+        " · {0} invalid lines left out",
+    "Questa riga non è testo UTF-8: si può solo eliminare.":
+        "This line is not UTF-8 text: it can only be deleted.",
+    "Correggi la riga {0}":
+        "Fix line {0}",
+    "File Parquet (*.parquet)":
+        "Parquet files (*.parquet)",
+    "Tutti i file (*)":
+        "All files (*)",
+    "Questo file non viene da un JSONL: per crearne uno usa «{0}» nella scheda File.":
+        "This file does not come from a JSONL file: to create one, use “{0}” in the File tab.",
+    "{0} righe non sono JSON valido e non possono entrare in un file Parquet.":
+        "{0} lines are not valid JSON and cannot go into a Parquet file.",
+    "Mostrale nell'elenco dei problemi":
+        "Show them in the list of issues",
+    "Salva senza quelle righe":
+        "Save without those lines",
+    "Salvato: {0} righe, {1}":
+        "Saved: {0} rows, {1}",
+    # ---- errori JSON
+    "manca una virgola o una parentesi di chiusura": "a comma or a closing bracket is missing",
+    "mancano i due punti dopo il nome di un campo": "the colon after a field name is missing",
+    "serve il nome di un campo tra virgolette doppie": "a field name in double quotes is needed",
+    "manca un valore": "a value is missing",
+    "virgolette aperte e mai chiuse": "quotation marks opened and never closed",
+    "c'è altro testo dopo la fine": "there is more text after the end",
+    "virgola di troppo prima della parentesi di chiusura": "extra comma before the closing bracket",
+    "a capo o tabulazione dentro un testo: si scrivono \\n e \\t": "line break or tab inside a text: write them as \\n and \\t",
+    "barra rovesciata seguita da un carattere non ammesso": "backslash followed by a character that is not allowed",
+    "codice \\u incompleto: servono quattro cifre esadecimali": "incomplete \\u code: four hexadecimal digits are needed",
+    "{0} (riga {1}, colonna {2})": "{0} (line {1}, column {2})",
+    "{0} (carattere {1})": "{0} (character {1})",
+    "non è testo UTF-8": "it is not UTF-8 text",
+    "troppi livelli di parentesi": "too many nested brackets",
 }
 
 TABLES = {"en": EN, "es": ES, "ru": RU}

@@ -18,7 +18,8 @@ FIXING
 - One click takes you to the conversation, at the point of the issue
 - Every issue has an explanation; where there is only one solution, the app proposes it and changes nothing until you confirm
 - Conversations are edited one message at a time
-- When you export a JSONL file again, the rows and fields you did not edit stay as they were
+- JSONL files are saved directly: only what you edited changes, everything else stays identical
+- Invalid JSONL lines are not skipped: you see them in red and fix them
 
 PARQUET EDITOR
 - Edit cells directly, with every value checked against the column type
@@ -36,8 +37,8 @@ Interface in English, Italian, Spanish and Russian, chosen from the Windows lang
 ## Search terms
 parquet, jsonl, dataset, LLM, embedding, csv, editor
 
-## What's new in 1.5.1
-Far fewer false alarms in the conversation check. It also recognizes the role/text format and more tool-call formats. An issue shared by more than half of the file is listed once, with the number of rows. When you export a JSONL file again, only what you edited changes, and if you replace the file a .bak copy is kept. For an empty conversation, two messages are ready for you to write.
+## What's new in 1.6.0
+JSONL files now open and save directly: Save rewrites the same file and changes only what you edited. Invalid lines are no longer skipped: you see them in red, in the grid and in the list of issues, and fix them with a double-click. When there is a suggested fix, it is already filled in: check it and press OK. JSON errors are explained in your language. Recovery after a crash also keeps the original lines of JSONL files.
 
 ## Links
 - Website: https://parquetedit.tangram.page/en/

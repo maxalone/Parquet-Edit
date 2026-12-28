@@ -391,14 +391,11 @@ RU = {
     "Importazione di {0}…": "Импорт {0}…",
     "Importa {0} righe da {1}": "Импорт строк: {0} (из {1})",
     "Importate {0} righe e {1} colonne da {2}": "Импортировано строк: {0}, столбцов: {1} (из {2})",
-    ", oppure File → Esporta vista in JSONL per riscrivere il JSONL":
-        ", или «Файл» → «Экспорт видимых строк в JSONL», чтобы снова записать JSONL",
     ". Salva (Ctrl+S) per creare il file Parquet": ". Сохраните (Ctrl+S), чтобы создать файл Parquet",
     "(nessuno)": "(нет)",
     "dati.parquet": "данные.parquet",
     "dati.csv": "данные.csv",
     "Salva con nome": "Сохранить как",
-    "File Parquet (*.parquet);;Tutti i file (*)": "Файлы Parquet (*.parquet);;Все файлы (*)",
     "Salvataggio di {0}…": "Сохранение {0}…",
     "Salvato: {0} righe, {1}, compressione {2}": "Сохранено. Строк: {0}, {1}, сжатие: {2}",
     "Salvare le modifiche a «{0}»?": "Сохранить изменения в «{0}»?",
@@ -702,9 +699,6 @@ RU = {
     "Cambia in {0}": "Изменить на {0}",
     "Sposta all'inizio": "Переместить в начало",
     "Sostituisci con {0}": "Заменить на {0}",
-    "Correzione proposta: la vedi qui sotto prima di confermare con OK.": "Предлагаемое исправление: вы увидите его ниже, прежде чем подтвердить кнопкой OK.",
-    "La conversazione è già cambiata: la correzione proposta non serve più.": "Диалог уже изменён: предложенное исправление больше не нужно.",
-    "Fatto: controlla il risultato e premi OK. Con Annulla non cambia niente.": "Готово: проверьте результат и нажмите OK. Кнопка «Отмена» оставит всё как было.",
     "Tutti i problemi possibili, con spiegazione ed esempio": "Все возможные проблемы с объяснением и примером",
     "Guida ai problemi": "Справка по проблемам",
     "&Guida ai problemi…": "Справка по &проблемам…",
@@ -772,4 +766,68 @@ RU = {
     "MB": "МБ",
     "GB": "ГБ",
     "TB": "ТБ",
+    # ---- JSONL come documento
+    "Verifica fallita: il file originale non è stato toccato.":
+        "Проверка не пройдена: исходный файл не изменён.",
+    "Una riga JSONL deve essere un solo oggetto JSON {...}.":
+        "Строка JSONL должна быть одним объектом JSON {...}.",
+    "Le righe JSONL non valide non possono entrare in un file Parquet: correggile o eliminale.":
+        "Недопустимые строки JSONL нельзя записать в файл Parquet: исправьте их или удалите.",
+    "La riga non è un oggetto JSON valido: {0}":
+        "Строка не является допустимым объектом JSON: {0}",
+    "Riga non valida":
+        "Недопустимая строка",
+    "Riga non valida: doppio clic per correggerla":
+        "Недопустимая строка: дважды щёлкните, чтобы исправить",
+    "Righe non valide:":
+        "Недопустимые строки:",
+    "Righe non valide in questo file: {0}. Restano nel file come sono finché non le correggi o le elimini.":
+        "Недопустимых строк в этом файле: {0}. Они остаются в файле как есть, пока вы их не исправите или не удалите.",
+    "(riga intera)":
+        "(вся строка)",
+    "Togli la correzione proposta":
+        "Убрать предложенное исправление",
+    "la correzione è già qui sotto. Controllala e premi OK. Con Annulla non cambia niente.":
+        "исправление уже внесено ниже. Проверьте его и нажмите OK. Кнопка «Отмена» оставит всё как было.",
+    "Correzione tolta: la conversazione è di nuovo com'era. Correggila qui sotto.":
+        "Исправление убрано: диалог снова такой, как был. Исправьте его ниже.",
+    "La riga {0} non è valida: prima correggila per intero (doppio clic).":
+        "Строка {0} недопустима: сначала исправьте её целиком (двойной щелчок).",
+    " · {0} righe non valide lasciate come sono":
+        " · недопустимых строк оставлено как есть: {0}",
+    " · {0} righe non valide lasciate fuori":
+        " · недопустимых строк пропущено: {0}",
+    "Questa riga non è testo UTF-8: si può solo eliminare.":
+        "Эта строка не является текстом UTF-8: её можно только удалить.",
+    "Correggi la riga {0}":
+        "Исправить строку {0}",
+    "File Parquet (*.parquet)":
+        "Файлы Parquet (*.parquet)",
+    "Tutti i file (*)":
+        "Все файлы (*)",
+    "Questo file non viene da un JSONL: per crearne uno usa «{0}» nella scheda File.":
+        "Этот файл открыт не из JSONL: чтобы создать JSONL, используйте «{0}» на вкладке «Файл».",
+    "{0} righe non sono JSON valido e non possono entrare in un file Parquet.":
+        "Строк с недопустимым JSON: {0}. Их нельзя записать в файл Parquet.",
+    "Mostrale nell'elenco dei problemi":
+        "Показать их в списке проблем",
+    "Salva senza quelle righe":
+        "Сохранить без этих строк",
+    "Salvato: {0} righe, {1}":
+        "Сохранено: строк {0}, {1}",
+    # ---- errori JSON
+    "manca una virgola o una parentesi di chiusura": "не хватает запятой или закрывающей скобки",
+    "mancano i due punti dopo il nome di un campo": "нет двоеточия после имени поля",
+    "serve il nome di un campo tra virgolette doppie": "нужно имя поля в двойных кавычках",
+    "manca un valore": "не хватает значения",
+    "virgolette aperte e mai chiuse": "кавычки открыты, но не закрыты",
+    "c'è altro testo dopo la fine": "после конца есть лишний текст",
+    "virgola di troppo prima della parentesi di chiusura": "лишняя запятая перед закрывающей скобкой",
+    "a capo o tabulazione dentro un testo: si scrivono \\n e \\t": "перенос строки или табуляция внутри текста: пишите их как \\n и \\t",
+    "barra rovesciata seguita da un carattere non ammesso": "после обратной косой черты стоит недопустимый символ",
+    "codice \\u incompleto: servono quattro cifre esadecimali": "неполный код \\u: нужны четыре шестнадцатеричные цифры",
+    "{0} (riga {1}, colonna {2})": "{0} (строка {1}, столбец {2})",
+    "{0} (carattere {1})": "{0} (символ {1})",
+    "non è testo UTF-8": "это не текст UTF-8",
+    "troppi livelli di parentesi": "слишком много вложенных скобок",
 }

@@ -163,8 +163,7 @@ def test_window_shows_and_applies_the_proposal(win, monkeypatch):
 
     def run(d):
         assert isinstance(d, chatui.ConversationDialog)
-        d.b_propose.click()
-        assert not d.b_propose.isEnabled() and "Fatto" in d.propose_note.text()
+        assert d.b_propose.isEnabled() and "già qui sotto" in d.propose_note.text()     # gia' applicata: basta OK
         d.accept() if answer[0] else d.reject()
         return answer[0]
     monkeypatch.setattr(QDialog, "exec", run)

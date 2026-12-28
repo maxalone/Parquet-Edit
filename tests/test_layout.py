@@ -16,7 +16,7 @@ from PySide6.QtCore import QCoreApplication, QEvent, Qt  # noqa: E402
 from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QApplication, QComboBox, QDialog, QDockWidget,  # noqa: E402
                                QHeaderView, QLabel, QLineEdit, QTabBar, QTableView, QToolBar)
 
-from pqedit import chatcheck, chatui, i18n, ui  # noqa: E402
+from pqedit import chatcheck, chatui, i18n, jsonl, ui  # noqa: E402
 
 LANGS = ("it", "en", "es", "ru")
 
@@ -184,6 +184,19 @@ def test_conversation(win):
             d.b_propose.click()
             settle()
             assert cut(d) == []
+
+
+def test_broken_line(win, tmp_path):
+    p = tmp_path / "s.jsonl"
+    p.write_text('{"a": 1}\n{"a": \n', encoding="utf-8")
+    win.open_path(str(p), ask=False)
+    settle()
+    assert win.notice.isVisible() and cut(win) == []
+    win.check_chats()
+    settle()
+    issue = win.issues.current()
+    d = show(chatui.LineDialog(win, i18n.tr("Correggi la riga {0}", 2), win.store.source.text(1), issue, jsonl.parse_line))
+    assert cut(d) == [] and d.err.text()
 
 
 def test_guide(win):

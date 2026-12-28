@@ -394,14 +394,11 @@ ES = {
     "Importazione di {0}…": "Importando {0}…",
     "Importa {0} righe da {1}": "Importar {0} filas de {1}",
     "Importate {0} righe e {1} colonne da {2}": "Importadas {0} filas y {1} columnas de {2}",
-    ", oppure File → Esporta vista in JSONL per riscrivere il JSONL":
-        ", o Archivo → Exportar vista a JSONL para volver a escribir el JSONL",
     ". Salva (Ctrl+S) per creare il file Parquet": ". Guarda (Ctrl+S) para crear el archivo Parquet",
     "(nessuno)": "(ninguno)",
     "dati.parquet": "datos.parquet",
     "dati.csv": "datos.csv",
     "Salva con nome": "Guardar como",
-    "File Parquet (*.parquet);;Tutti i file (*)": "Archivos Parquet (*.parquet);;Todos los archivos (*)",
     "Salvataggio di {0}…": "Guardando {0}…",
     "Salvato: {0} righe, {1}, compressione {2}": "Guardado: {0} filas, {1}, compresión {2}",
     "Salvare le modifiche a «{0}»?": "¿Guardar los cambios de «{0}»?",
@@ -707,9 +704,6 @@ ES = {
     "Cambia in {0}": "Cambiar a {0}",
     "Sposta all'inizio": "Mover al principio",
     "Sostituisci con {0}": "Sustituir por {0}",
-    "Correzione proposta: la vedi qui sotto prima di confermare con OK.": "Corrección propuesta: la ves abajo antes de confirmar con Aceptar.",
-    "La conversazione è già cambiata: la correzione proposta non serve più.": "La conversación ya ha cambiado: la corrección propuesta ya no hace falta.",
-    "Fatto: controlla il risultato e premi OK. Con Annulla non cambia niente.": "Hecho: revisa el resultado y pulsa Aceptar. Con Cancelar no cambia nada.",
     "Tutti i problemi possibili, con spiegazione ed esempio": "Todos los problemas posibles, con explicación y ejemplo",
     "Guida ai problemi": "Guía de problemas",
     "&Guida ai problemi…": "&Guía de problemas…",
@@ -773,4 +767,68 @@ ES = {
         "archivos (*)",
     "Row group:": "Grupos de filas:",
     "Schema": "Esquema",
+    # ---- JSONL come documento
+    "Verifica fallita: il file originale non è stato toccato.":
+        "Verificación fallida: el archivo original no se ha tocado.",
+    "Una riga JSONL deve essere un solo oggetto JSON {...}.":
+        "Una línea JSONL debe ser un solo objeto JSON {...}.",
+    "Le righe JSONL non valide non possono entrare in un file Parquet: correggile o eliminale.":
+        "Las líneas JSONL no válidas no pueden entrar en un archivo Parquet: corrígelas o elimínalas.",
+    "La riga non è un oggetto JSON valido: {0}":
+        "La línea no es un objeto JSON válido: {0}",
+    "Riga non valida":
+        "Línea no válida",
+    "Riga non valida: doppio clic per correggerla":
+        "Línea no válida: doble clic para corregirla",
+    "Righe non valide:":
+        "Líneas no válidas:",
+    "Righe non valide in questo file: {0}. Restano nel file come sono finché non le correggi o le elimini.":
+        "Líneas no válidas en este archivo: {0}. Se quedan en el archivo tal como están hasta que las corrijas o las elimines.",
+    "(riga intera)":
+        "(línea entera)",
+    "Togli la correzione proposta":
+        "Quitar la corrección propuesta",
+    "la correzione è già qui sotto. Controllala e premi OK. Con Annulla non cambia niente.":
+        "la corrección ya está abajo. Revísala y pulsa Aceptar. Con Cancelar no cambia nada.",
+    "Correzione tolta: la conversazione è di nuovo com'era. Correggila qui sotto.":
+        "Corrección quitada: la conversación vuelve a estar como antes. Corrígela abajo.",
+    "La riga {0} non è valida: prima correggila per intero (doppio clic).":
+        "La línea {0} no es válida: primero corrígela entera (doble clic).",
+    " · {0} righe non valide lasciate come sono":
+        " · {0} líneas no válidas dejadas como están",
+    " · {0} righe non valide lasciate fuori":
+        " · {0} líneas no válidas excluidas",
+    "Questa riga non è testo UTF-8: si può solo eliminare.":
+        "Esta línea no es texto UTF-8: solo se puede eliminar.",
+    "Correggi la riga {0}":
+        "Corregir la línea {0}",
+    "File Parquet (*.parquet)":
+        "Archivos Parquet (*.parquet)",
+    "Tutti i file (*)":
+        "Todos los archivos (*)",
+    "Questo file non viene da un JSONL: per crearne uno usa «{0}» nella scheda File.":
+        "Este archivo no procede de un JSONL: para crear uno usa «{0}» en la pestaña Archivo.",
+    "{0} righe non sono JSON valido e non possono entrare in un file Parquet.":
+        "{0} líneas no son JSON válido y no pueden entrar en un archivo Parquet.",
+    "Mostrale nell'elenco dei problemi":
+        "Mostrarlas en la lista de problemas",
+    "Salva senza quelle righe":
+        "Guardar sin esas líneas",
+    "Salvato: {0} righe, {1}":
+        "Guardado: {0} filas, {1}",
+    # ---- errori JSON
+    "manca una virgola o una parentesi di chiusura": "falta una coma o un paréntesis de cierre",
+    "mancano i due punti dopo il nome di un campo": "faltan los dos puntos después del nombre de un campo",
+    "serve il nome di un campo tra virgolette doppie": "hace falta el nombre de un campo entre comillas dobles",
+    "manca un valore": "falta un valor",
+    "virgolette aperte e mai chiuse": "comillas abiertas y nunca cerradas",
+    "c'è altro testo dopo la fine": "hay más texto después del final",
+    "virgola di troppo prima della parentesi di chiusura": "sobra una coma antes del paréntesis de cierre",
+    "a capo o tabulazione dentro un testo: si scrivono \\n e \\t": "salto de línea o tabulación dentro de un texto: se escriben \\n y \\t",
+    "barra rovesciata seguita da un carattere non ammesso": "barra invertida seguida de un carácter no permitido",
+    "codice \\u incompleto: servono quattro cifre esadecimali": "código \\u incompleto: hacen falta cuatro cifras hexadecimales",
+    "{0} (riga {1}, colonna {2})": "{0} (línea {1}, columna {2})",
+    "{0} (carattere {1})": "{0} (carácter {1})",
+    "non è testo UTF-8": "no es texto UTF-8",
+    "troppi livelli di parentesi": "demasiados niveles de paréntesis",
 }

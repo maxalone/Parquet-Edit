@@ -122,20 +122,19 @@ def test_jsonl_in_window(win, tmp_path, monkeypatch):                 # noqa: F8
     monkeypatch.setattr(ui.QMessageBox, "information", lambda *a, **k: None)
     p = lines(tmp_path, {"id": 50, "nome": "da jsonl"}, "rotta")
     answers[:] = [1, 0]                                               # aggiungi; importa le altre righe
-    win.open_path(p)
+    win.import_jsonl(p)
     assert win.model.rowCount() == 11 and disp(win, 10, "nome") == "da jsonl"
     win.undo.undo()
     assert win.model.rowCount() == 10
-    answers[:] = [0, -1]                                              # nuovo file; rinuncia
-    win.open_path(p)
+    answers[:] = [-1]                                                 # rinuncia
+    win.import_jsonl(p)
     assert win.model.rowCount() == 10
-    answers[:] = [0, 0]
-    win.open_path(p)
-    assert win.model.rowCount() == 1 and win.suggested_path.endswith("d.parquet") and win.is_dirty()
+    win.open_path(p)                                                  # aprire non chiede niente
+    assert win.model.rowCount() == 2 and win.path == p and not win.is_dirty()
     out = str(tmp_path / "e")
     monkeypatch.setattr(ui.QFileDialog, "getSaveFileName", lambda *a, **k: (out, ""))
     win.export_jsonl()
-    assert json.loads(open(out + ".jsonl", encoding="utf-8").read())["nome"] == "da jsonl"
+    assert open(out + ".jsonl", encoding="utf-8").read() == open(p, encoding="utf-8").read()
 
 
 # ------------------------------------------------------------------ vettori

@@ -19,7 +19,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 from PySide6.QtCore import QLockFile, QStandardPaths
 
-from . import core, safety
+from . import core, jsonl, safety
 
 
 def default_folder() -> str:
@@ -70,10 +70,14 @@ class Recovery:
         loose = pa.schema([f.with_nullable(True) for f in schema], metadata=schema.metadata)
         table = store._batch(store.rows, loose)
         key = store.key_column()
+        src = store.source if store.source and store.source.path else None
+        if src:             # le righe del file: senza, il recupero non potrebbe riscriverle uguali
+            table = table.append_column("jsonl", pa.array([src.raw(int(r)) for r in store.rows], pa.large_binary()))
         meta = {"version": 1, "path": path, "suggested": suggested, "time": time.time(),
                 "stamp": store.disk_stamp, "required": [i for i, f in enumerate(schema) if not f.nullable],
                 "key": store.columns.index(key) if key else None,
-                "backed_up": sorted(store.backed_up), "rows": table.num_rows}
+                "backed_up": sorted(store.backed_up), "rows": table.num_rows,
+                "jsonl": jsonl.describe(store) if src else None}
         self.thread = threading.Thread(target=self._write, args=(self.ident, table, meta), daemon=True)
         self.thread.start()
 
@@ -138,6 +142,8 @@ class Recovery:
 
     def load(self, o: Orphan, progress=None) -> core.DataStore:
         st = core.DataStore.load(self._file(".parquet", o.ident), progress)
+        if o.meta.get("jsonl"):
+            jsonl.revive(st, o.meta["jsonl"])
         for i in o.meta.get("required", []):
             st.columns[i].nullable = False
         st.original_signature = st.signature()      # i metadati pandas erano gia' coerenti con la copia
@@ -146,7 +152,10 @@ class Recovery:
         st.info, st.disk_stamp = None, None
         if path and os.path.exists(path):
             try:
-                st.info = core.inspect(path)
+                if st.source:
+                    st.source.path = path
+                else:
+                    st.info = core.inspect(path)
                 st.disk_stamp = tuple(o.meta["stamp"]) if o.meta.get("stamp") else safety.stamp(path)
             except Exception:       # noqa: BLE001 - originale illeggibile: si salva con nome
                 pass

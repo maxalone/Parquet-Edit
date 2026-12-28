@@ -18,7 +18,8 @@ CORREZIONE
 - Un clic porta alla conversazione, nel punto del problema
 - Ogni problema ha una spiegazione; dove la soluzione è una sola, l'app la propone e cambia solo dopo la tua conferma
 - Le conversazioni si modificano un messaggio alla volta
-- Riesportando un JSONL, le righe e i campi che non hai modificato restano com'erano
+- I file JSONL si salvano direttamente: cambia solo ciò che hai modificato, il resto resta identico
+- Le righe JSONL non valide non vengono saltate: le vedi in rosso e le correggi
 
 EDITOR PARQUET
 - Modifica diretta delle celle, con controllo del valore sul tipo della colonna
@@ -36,8 +37,8 @@ Interfaccia in italiano, inglese, spagnolo e russo, scelta in base alla lingua d
 ## Parole chiave
 parquet, jsonl, dataset, LLM, embedding, csv, editor
 
-## Novità della 1.5.1
-Molti meno falsi allarmi nel controllo delle conversazioni. Riconosce anche il formato role/text e altri formati di chiamata agli strumenti. Un problema comune a più di metà del file compare una volta sola, con il numero di righe. Riesportando un JSONL cambia solo ciò che hai modificato, e se sostituisci il file resta una copia .bak. Per una conversazione vuota trovi due messaggi già pronti da scrivere.
+## Novità della 1.6.0
+I file JSONL ora si aprono e si salvano direttamente: Salva riscrive lo stesso file e cambia solo ciò che hai modificato. Le righe non valide non vengono più saltate: le vedi in rosso, nella griglia e nell'elenco dei problemi, e le correggi con un doppio clic. Quando c'è una correzione proposta la trovi già inserita: controlla e premi OK. Gli errori JSON sono spiegati nella tua lingua. Il recupero dopo un'interruzione conserva anche le righe originali dei JSONL.
 
 ## Categoria
 Strumenti di sviluppo

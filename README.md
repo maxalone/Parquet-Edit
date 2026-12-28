@@ -4,7 +4,7 @@
 
 ## Italiano
 
-Editor desktop per file Apache Parquet: si apre e si usa come un foglio di calcolo, ma rispetta tipi, schema e metadati del file. Importa anche file CSV e JSONL.
+Editor desktop per file Apache Parquet: si apre e si usa come un foglio di calcolo, ma rispetta tipi, schema e metadati del file. Apre e salva anche file JSONL e importa CSV.
 
 ![Parquet Edit](assets/screenshot.png)
 
@@ -122,7 +122,7 @@ Prestazioni: 1 milione di righe con virgola decimale e date italiane si importan
 
 ![Pannello di lettura con una conversazione](assets/screenshot-dataset.png)
 
-- **JSONL.** Importa ed esporta file con un oggetto JSON per riga; legge anche un `.json` con un array di oggetti. I testi restano testi, anche se sembrano date o numeri. Le colonne che mescolano tipi diversi diventano testo JSON, e il riepilogo le elenca. In esportazione decimali esatti, date e binari diventano testo; NaN e infinito diventano `null`. Se i dati vengono da un JSONL, le righe e i campi non modificati si riscrivono com'erano. La prima volta che l'esportazione sostituisce un file, ne resta una copia `.bak`. Dopo un recupero da interruzione le righe originali non ci sono più: l'esportazione riparte dai valori della griglia.
+- **JSONL.** Apre file con un oggetto JSON per riga e *Salva* riscrive lo stesso file: cambiano solo i valori modificati, il resto resta uguale byte per byte. *Salva con nome* permette di passare a Parquet. Le righe che non sono JSON valido restano nel file, compaiono in rosso nella griglia e nell'elenco dei problemi, e si correggono con un doppio clic; un Parquet non può contenerle, quindi l'app chiede prima di toglierle. *Importa JSONL* aggiunge le righe al file aperto. Legge anche un `.json` con un array di oggetti. I testi restano testi, anche se sembrano date o numeri. Le colonne che mescolano tipi diversi diventano testo JSON, e il riepilogo le elenca. In esportazione decimali esatti, date e binari diventano testo; NaN e infinito diventano `null`. Se i dati vengono da un JSONL, le righe e i campi non modificati si riscrivono com'erano. La prima volta che l'esportazione sostituisce un file, ne resta una copia `.bak`. Dopo un recupero da interruzione vale lo stesso.
 - **Pannello di lettura (F7).** Mostra per intero la cella o tutta la riga. Le conversazioni `role`/`content`, `role`/`text` e `from`/`value` sono divise per messaggio.
 - **Embedding.** Le liste di almeno 16 numeri con la virgola compaiono come «vettore · 1.536 valori»; il pannello ne mostra norma, minimo, massimo e media. Il contenuto resta completo in copia, modifica ed esportazione. La ricerca su tutte le colonne li salta.
 - **Controllo del dataset (Ctrl+Maiusc+D).** Conta NULL, testi vuoti, valori distinti e lunghezze, e trova le righe duplicate sulle colonne scelte. Le duplicate si possono mostrare o eliminare.
@@ -260,7 +260,7 @@ File di 3 milioni di righe e 4 colonne, macchina virtuale a 2 core:
 - `pqedit/csvimport.py`: importazione CSV (rilevamento del formato, inferenza dei tipi, conversione verificata).
 - `pqedit/ui.py`: interfaccia PySide6.
 - `pqedit/selftest.py`: autodiagnosi dell'eseguibile (`ParquetEditor.exe --selftest`, esito in `%TEMP%\parquet-editor-selftest.log`).
-- `tests/`: 367 test (core, CSV, JSONL, protezione dei dati, lingue, MSIX e interfaccia in modalità offscreen). Si eseguono con `$env:QT_QPA_PLATFORM='offscreen'; .\.venv\Scripts\python -m pytest -q tests`.
+- `tests/`: 450 test (core, CSV, JSONL, protezione dei dati, lingue, MSIX e interfaccia in modalità offscreen). Si eseguono con `$env:QT_QPA_PLATFORM='offscreen'; .\.venv\Scripts\python -m pytest -q tests`.
 
 Gli errori imprevisti vengono mostrati con i dettagli e registrati in `%TEMP%\parquet-editor-errori.log`.
 
@@ -272,7 +272,7 @@ Copyright 2026 Massimo Camplone. Distribuito con licenza [Apache 2.0](LICENSE): 
 
 ## English
 
-Desktop editor for Apache Parquet files. It opens and works like a spreadsheet, but respects the file's types, schema and metadata. It also imports CSV and JSONL files.
+Desktop editor for Apache Parquet files. It opens and works like a spreadsheet, but respects the file's types, schema and metadata. It also opens and saves JSONL files and imports CSV.
 
 ![Parquet Edit](assets/screenshot-en.png)
 
@@ -390,7 +390,7 @@ Performance: 1 million rows with decimal commas and Italian dates are imported i
 
 ![Reading pane with a conversation](assets/screenshot-dataset.png)
 
-- **JSONL.** Imports and exports files with one JSON object per line; it also reads a `.json` file with an array of objects. Text stays text, even if it looks like a date or a number. Columns that mix different types become JSON text, and the summary lists them. On export, exact decimals, dates and binary values become text; NaN and infinity become `null`. If the data comes from a JSONL file, rows and fields you did not edit are written back as they were. The first time an export replaces a file, a `.bak` copy is kept. After crash recovery the original lines are gone: the export starts from the values in the grid.
+- **JSONL.** Opens files with one JSON object per line, and *Save* rewrites the same file: only the values you edited change, everything else stays the same byte for byte. *Save as* lets you switch to Parquet. Lines that are not valid JSON stay in the file, are shown in red in the grid and in the list of issues, and can be fixed with a double-click; a Parquet file cannot hold them, so the app asks before removing them. *Import JSONL* appends the rows to the open file. It also reads a `.json` file with an array of objects. Text stays text, even if it looks like a date or a number. Columns that mix different types become JSON text, and the summary lists them. On export, exact decimals, dates and binary values become text; NaN and infinity become `null`. If the data comes from a JSONL file, rows and fields you did not edit are written back as they were. The first time an export replaces a file, a `.bak` copy is kept. The same holds after crash recovery.
 - **Reading pane (F7).** Shows the whole cell or the whole row. `role`/`content`, `role`/`text` and `from`/`value` conversations are split by message.
 - **Embeddings.** Lists of at least 16 floating-point numbers appear as "vector · 1,536 values"; the pane shows their norm, minimum, maximum and mean. The content stays complete when you copy, edit or export. Searching all columns skips them.
 - **Dataset check (Ctrl+Shift+D).** Counts NULLs, empty texts, distinct values and lengths, and finds duplicate rows on the columns you choose. Duplicates can be shown or deleted.
@@ -528,7 +528,7 @@ File with 3 million rows and 4 columns, on a 2-core virtual machine:
 - `pqedit/csvimport.py`: CSV import (format detection, type inference, checked conversion).
 - `pqedit/ui.py`: PySide6 interface.
 - `pqedit/selftest.py`: self-diagnosis of the executable (`ParquetEditor.exe --selftest`, result in `%TEMP%\parquet-editor-selftest.log`).
-- `tests/`: 367 tests (core, CSV, JSONL, data protection, languages, MSIX and interface in offscreen mode). Run them with `$env:QT_QPA_PLATFORM='offscreen'; .\.venv\Scripts\python -m pytest -q tests`.
+- `tests/`: 450 tests (core, CSV, JSONL, data protection, languages, MSIX and interface in offscreen mode). Run them with `$env:QT_QPA_PLATFORM='offscreen'; .\.venv\Scripts\python -m pytest -q tests`.
 
 Unexpected errors are shown with their details and logged in `%TEMP%\parquet-editor-errori.log`.
 

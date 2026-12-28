@@ -18,7 +18,8 @@ CORRECCIÓN
 - Un clic lleva a la conversación, en el punto de la incidencia
 - Cada incidencia tiene una explicación; cuando solo hay una solución, la aplicación la propone y no cambia nada hasta que confirmas
 - Las conversaciones se editan mensaje a mensaje
-- Al volver a exportar un JSONL, las filas y los campos que no has modificado quedan como estaban
+- Los archivos JSONL se guardan directamente: solo cambia lo que has modificado, el resto queda idéntico
+- Las líneas JSONL no válidas no se omiten: las ves en rojo y las corriges
 
 EDITOR DE PARQUET
 - Edición directa de las celdas, con cada valor comprobado según el tipo de la columna
@@ -36,8 +37,8 @@ Interfaz en español, inglés, italiano y ruso, elegida según el idioma de Wind
 ## Palabras clave
 parquet, jsonl, dataset, LLM, embedding, csv, editor
 
-## Novedades de la 1.5.1
-Muchas menos falsas alarmas en la comprobación de conversaciones. También reconoce el formato role/text y otros formatos de llamada a herramientas. Una incidencia común a más de la mitad del archivo aparece una sola vez, con el número de filas. Al volver a exportar un JSONL solo cambia lo que has modificado y, si sustituyes el archivo, queda una copia .bak. Para una conversación vacía encuentras dos mensajes listos para escribir.
+## Novedades de la 1.6.0
+Los archivos JSONL ahora se abren y se guardan directamente: Guardar reescribe el mismo archivo y solo cambia lo que has modificado. Las líneas no válidas ya no se omiten: las ves en rojo, en la tabla y en la lista de problemas, y las corriges con un doble clic. Cuando hay una corrección propuesta, ya está puesta: revísala y pulsa Aceptar. Los errores de JSON se explican en tu idioma. La recuperación tras un cierre inesperado conserva también las líneas originales de los JSONL.
 
 ## Enlaces
 - Sitio web (en inglés): https://parquetedit.tangram.page/en/

@@ -29,6 +29,7 @@ class Report:
     columns: list = field(default_factory=list)
     duplicate_ids: np.ndarray = None      # tutte le righe dei gruppi ripetuti
     extra_ids: np.ndarray = None          # le ripetizioni, esclusa la prima di ogni gruppo
+    first_ids: np.ndarray = None          # per ogni riga di extra_ids, la prima del suo gruppo
     groups: int = 0
 
 
@@ -58,7 +59,7 @@ def _hash_vectors(vals: pa.Array) -> pa.Array:
 def analyze(store: DataStore, keys: Optional[list] = None,
             progress: Optional[Callable[[int, int], None]] = None) -> Report:
     """keys: colonne che definiscono una riga duplicata (tutte se None)."""
-    ids = store.rows
+    ids = store.valid_rows()
     rep = Report(rows=len(ids))
     combined = np.zeros(len(ids), dtype=np.int64)
     for i, col in enumerate(store.columns):
@@ -89,8 +90,9 @@ def analyze(store: DataStore, keys: Optional[list] = None,
     if len(ids) and (keys is None or keys):
         repeated = counts[inverse] > 1
         rep.duplicate_ids = ids[repeated]
-        rep.extra_ids = ids[repeated & (first[inverse] != np.arange(len(ids)))]
+        extra = repeated & (first[inverse] != np.arange(len(ids)))
+        rep.extra_ids, rep.first_ids = ids[extra], ids[first[inverse][extra]]
         rep.groups = int((counts > 1).sum())
     else:
-        rep.duplicate_ids = rep.extra_ids = ids[:0]
+        rep.duplicate_ids = rep.extra_ids = rep.first_ids = ids[:0]
     return rep

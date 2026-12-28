@@ -70,6 +70,13 @@ def run() -> int:
         js = os.path.join(d, "prova.jsonl")
         assert jsonl.export(w.store, js).rows == 2, "export JSONL"
         assert jsonl.import_new(js)[0].column("nome").to_pylist() == ["Anna", "Mario"], "import JSONL"
+        with open(js, "ab") as f:
+            f.write(b'{"rotta": ')
+        with open(js, "rb") as f:
+            before = f.read()
+        jsonl.save(jsonl.load(js)[0], js)
+        with open(js, "rb") as f:
+            assert f.read() == before, "salvataggio JSONL"
         # conversazioni ed embedding
         from . import chatcheck, core as c
         chat = [{"role": "user", "content": "ciao"}, {"role": "assistant", "content": ""}]

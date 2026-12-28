@@ -158,6 +158,11 @@ class ReadingPanel(QDockWidget):
         rid = int(store.view[row])
         self.edit.setEnabled(not store.read_only)
         place = tr("riga {0}", fmt_int(row + 1))
+        if store.source and rid in store.source.broken:
+            self.head.setText(f"<b>{html.escape(tr('Riga non valida'))}</b> · {place}")
+            text = store.source.raw(rid).decode("utf-8", "replace").rstrip("\r\n")
+            self.body.setPlainText(text[:CELL_LIMIT] + ("…" if len(text) > CELL_LIMIT else ""))
+            return
         if self.scope.currentData() == "cell":
             c = store.columns[col]
             body, info = render(store.cell(rid, c), CELL_LIMIT, *(mark or ()))

@@ -9,7 +9,7 @@ from typing import Optional
 
 import numpy as np
 from PySide6.QtCore import QAbstractTableModel, QEvent, QItemSelectionModel, QModelIndex, Qt, Signal
-from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtGui import QFontDatabase, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QDockWidget, QFrame, QHBoxLayout,
                                QHeaderView, QLabel, QListWidget, QPlainTextEdit, QPushButton, QSplitter, QTableView,
                                QVBoxLayout, QWidget, QTextBrowser, QApplication)
@@ -18,6 +18,7 @@ from . import chatcheck, core, guide, icons
 from .chatcheck import Issue, kind_label, message_keys
 from .fmt import fmt_int
 from .i18n import tr
+from .jsonl import LINE
 
 AUTO_NEW_ROWS = 5000        # righe aggiunte ricontrollate da sole; oltre, si chiede di ripetere il controllo
 
@@ -162,12 +163,16 @@ class NoticeBar(QFrame):
         self._colors()
         self.hide()
 
-    def offer(self, chats: bool, vectors: bool):
-        if chats or vectors:
+    def offer(self, chats: bool, vectors: bool, broken: int = 0):
+        self.b_never.setVisible(not broken)
+        if broken:
+            self.text.setText(tr("Righe non valide in questo file: {0}. Restano nel file come sono finché non le correggi o le elimini.",
+                                 fmt_int(broken)))
+        elif chats or vectors:
             self.text.setText(tr("Questo file contiene conversazioni ed embedding: vuoi cercare i problemi?") if chats and vectors
                               else tr("Questo file contiene conversazioni: vuoi cercare i problemi?") if chats
                               else tr("Questo file contiene embedding: vuoi cercare i problemi?"))
-        self.setVisible(bool(chats or vectors))
+        self.setVisible(bool(chats or vectors or broken))
 
     def _colors(self):
         dark = is_dark()
@@ -192,9 +197,11 @@ class IssueModel(QAbstractTableModel):
         self.items: list = []
         self.rows: dict = {}            # id di riga -> riga mostrata nella griglia
         self.names: dict = {}
+        self.places: dict = {}
 
-    def set(self, items: list, rows: dict, names: dict):
+    def set(self, items: list, rows: dict, names: dict, places: Optional[dict] = None):
         self.beginResetModel()
+        self.places = places or {}      # id di riga -> dove si trova nel file, se il numero non e' lo stesso
         self.items, self.rows, self.names = items, rows, names
         self.endResetModel()
 
@@ -219,8 +226,9 @@ class IssueModel(QAbstractTableModel):
                 return "—" if row is None else fmt_int(row + 1)
             return [None, self.names.get(it.col_key, ""), "—" if it.message is None else fmt_int(it.message + 1),
                     kind_label(it.kind), it.detail][c]
-        if role == Qt.ItemDataRole.ToolTipRole and c == 0 and it.row_id not in self.rows:
-            return tr("Riga nascosta dal filtro: selezionandola il filtro viene tolto")
+        if role == Qt.ItemDataRole.ToolTipRole and c == 0:
+            return tr("Riga nascosta dal filtro: selezionandola il filtro viene tolto") if it.row_id not in self.rows \
+                else self.places.get(it.row_id)
         if role == Qt.ItemDataRole.TextAlignmentRole and c in (0, 2):
             return Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
         return None
@@ -339,7 +347,7 @@ class IssuesPanel(QDockWidget):
         """Dopo ogni modifica, Annulla compreso: ricontrolla le righe toccate."""
         if self.checker is None:
             return
-        st, keys = self.checker.store, set(self.checker.keys)
+        st, keys = self.checker.store, {*self.checker.keys, LINE}
         rows = {r for r, k in change.cells() if k in keys} if hasattr(change, "cells") else set()
         if change.structural:
             new = st.rows[~np.isin(st.rows, self.checked)]
@@ -362,7 +370,7 @@ class IssuesPanel(QDockWidget):
         if self.checker is None or not self.found:
             return []
         st = self.checker.store
-        cells = [c for c in self.found if st.col(c[1]) is not None]
+        cells = [c for c in self.found if c[1] == LINE or st.col(c[1]) is not None]
         if not cells:
             return []
         pos = st.data_positions([r for r, _ in cells])
@@ -404,7 +412,9 @@ class IssuesPanel(QDockWidget):
             view[st.view] = np.arange(len(st.view))
             rows = {i.row_id: int(view[i.row_id]) for i in items if view[i.row_id] >= 0}
         self._quiet = True
-        self.model.set(items, rows, {c.key: c.name for c in st.columns} if st else {})
+        self.model.set(items, rows, {LINE: tr("(riga intera)"), **{c.key: c.name for c in st.columns}} if st else {},
+                       {i.row_id: tr("Riga {0} del file originale", fmt_int(st.source.number(i.row_id))) for i in items
+                        if i.row_id < st.n_base} if st and st.source and st.source.gaps else None)
         if old is not None and items:
             same = next((n for n, i in enumerate(items) if i.ident() == old.ident()), min(at, len(items) - 1))
             self._select(same)
@@ -535,16 +545,22 @@ class ConversationDialog(QDialog):
         if issue is not None:
             plan = guide.propose(self.msgs, column, issue.code, issue.detail, issue.find, issue.message)
             if plan:
-                self.b_propose = QPushButton(plan.label)
+                self.b_propose = QPushButton(tr("Togli la correzione proposta"))
                 self.b_propose.setAutoDefault(False)
-                self.b_propose.clicked.connect(self.apply_proposal)
-                self.propose_note = QLabel(tr("Correzione proposta: la vedi qui sotto prima di confermare con OK."))
+                self.b_propose.clicked.connect(self.drop_proposal)
+                self.propose_note = QLabel(f"<b>{html.escape(plan.label)}</b>: " + html.escape(
+                    tr("la correzione è già qui sotto. Controllala e premi OK. Con Annulla non cambia niente.")))
+                self.propose_note.setTextFormat(Qt.TextFormat.RichText)
                 self.propose_note.setWordWrap(True)
-            self.help = HelpBox(self.b_propose, inside=True)
+                self._before, self.msgs, index, find = (self.msgs, index), plan.value, plan.index, ""
+            self.help = HelpBox(inside=True)
             self.help.show_issue(issue)
             lay.addWidget(self.help)
             if plan:
-                lay.addWidget(self.propose_note)
+                row = QHBoxLayout()
+                row.addWidget(self.propose_note, 1)
+                row.addWidget(self.b_propose)
+                lay.addLayout(row)
         split = QSplitter()
         left = QWidget()
         ll = QVBoxLayout(left)
@@ -648,7 +664,7 @@ class ConversationDialog(QDialog):
                 if not isinstance(rest, dict):
                     raise ValueError(tr("serve un oggetto JSON, per esempio {0}", '{"name": "…"}'))
             except (ValueError, RecursionError) as e:
-                self.err.setText(tr("JSON non valido: {0}", e))
+                self.err.setText(tr("JSON non valido: {0}", core.json_error(e)))
                 return False
         role = self.role.currentText().strip()
         if not role:
@@ -682,18 +698,14 @@ class ConversationDialog(QDialog):
         self.list.item(self.at).setText(self._label(self.at))
         self._load(row)
 
-    def apply_proposal(self):
-        """Mostra la correzione nella finestra: diventa una modifica solo con OK."""
-        if not self.store_current():
-            return
-        plan = guide.propose(self.msgs, self.column, self.issue.code, self.issue.detail, self.issue.find, self.at)
+    def drop_proposal(self):
+        """Torna alla conversazione com'era, per correggerla a mano."""
+        self.msgs, at = self._before
+        self.err.clear()
         self.b_propose.setEnabled(False)
-        if plan is None:        # l'utente ha gia' cambiato la conversazione
-            self.propose_note.setText(tr("La conversazione è già cambiata: la correzione proposta non serve più."))
-            return
-        self.msgs = plan.value
-        self._fill(plan.index)
-        self.propose_note.setText(tr("Fatto: controlla il risultato e premi OK. Con Annulla non cambia niente."))
+        self.propose_note.setText(html.escape(tr("Correzione tolta: la conversazione è di nuovo com'era. Correggila qui sotto.")))
+        self._fill(min(max(at, 0), len(self.msgs) - 1))
+        self.text.setFocus()
 
     def add(self):
         if not self.store_current():
@@ -726,6 +738,61 @@ class ConversationDialog(QDialog):
             self.err.setText(str(e))
             return
         super().accept()
+
+
+class LineDialog(QDialog):
+    """Corregge una riga JSONL che non si legge. check(testo) solleva EditorError se non va ancora bene."""
+
+    def __init__(self, parent, title: str, text: str, issue: Optional[Issue], check):
+        super().__init__(parent)
+        self.check, self.original, self.result_text = check, text, None
+        self.setWindowTitle(title)
+        self.resize(820, 460)
+        lay = QVBoxLayout(self)
+        if issue is not None:
+            self.help = HelpBox(inside=True)
+            self.help.show_issue(issue)
+            lay.addWidget(self.help)
+        self.edit = QPlainTextEdit()
+        self.edit.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
+        load_text(self.edit, text)
+        lay.addWidget(self.edit, 1)
+        self.err = QLabel()
+        self.err.setTextFormat(Qt.TextFormat.PlainText)
+        self.err.setWordWrap(True)
+        self.err.setStyleSheet("color: #ff8a80" if is_dark() else "color: #c62828")
+        lay.addWidget(self.err)
+        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        bb.button(QDialogButtonBox.StandardButton.Ok).setToolTip(tr("Ctrl+Invio"))
+        bb.accepted.connect(self.accept)
+        bb.rejected.connect(self.reject)
+        lay.addWidget(bb)
+        for keys in ("Ctrl+Return", "Ctrl+Enter"):
+            QShortcut(QKeySequence(keys), self, activated=self.accept)
+        self._show_error()
+        self.edit.setFocus()
+
+    def _show_error(self) -> Optional[str]:
+        """Dice che cosa non va e porta il cursore in quel punto."""
+        text = exact_text(self.edit, self.original)
+        try:
+            self.check(text)
+        except core.EditorError as e:
+            self.err.setText(str(e))
+            at = getattr(e.__context__, "pos", None)
+            if at is not None:
+                at += len(text) - len(text.lstrip())
+                cur = self.edit.textCursor()        # Qt conta in unita' UTF-16
+                cur.setPosition(min(len(text[:at].encode("utf-16-le", "surrogatepass")) // 2, self.edit.document().characterCount() - 1))
+                self.edit.setTextCursor(cur)
+                self.edit.centerCursor()
+            return None
+        return text
+
+    def accept(self):
+        self.result_text = self._show_error()
+        if self.result_text is not None:
+            super().accept()
 
 
 # ------------------------------------------------------------------ guida

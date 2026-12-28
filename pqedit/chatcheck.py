@@ -19,6 +19,7 @@ import pyarrow.compute as pc
 from . import core, jsonl
 from .fmt import fmt_int
 from .i18n import tr
+from .jsonl import LINE
 
 BATCH = 2000
 SAMPLE = 200
@@ -451,17 +452,18 @@ class Reference:
         cols = chat_columns(store)
         if not cols:
             raise core.EditorError(tr("«{0}» non contiene conversazioni.", name))
-        for n, (rid, _, value, _) in enumerate(_cells(store, cols, store.rows, progress)):
+        for n, (rid, _, value, _) in enumerate(_cells(store, cols, store.valid_rows(), progress)):
             a, b = fingerprints(value)
             if a:
-                self.full.setdefault(a, rid + 1)
+                self.full.setdefault(a, rid)
             if b:
-                self.question.setdefault(b, rid + 1)
+                self.question.setdefault(b, rid)
+        self.number = store.source.number if store.source else lambda rid: rid + 1
 
     @classmethod
     def load(cls, path: str, progress=None) -> "Reference":
         if os.path.splitext(path)[1].lower() in jsonl.EXTENSIONS:
-            store = core.DataStore.from_table(jsonl.import_new(path)[0])
+            store = jsonl.load(path)[0]        # le righe non valide si saltano: non contengono conversazioni
         else:
             store = core.DataStore.load(path)
         return cls(store, os.path.basename(path), progress)
@@ -470,9 +472,9 @@ class Reference:
         """(descrizione, codice) se la conversazione, o la sola domanda, e' anche qui."""
         a, b = fingerprints(value)
         if a in self.full:
-            return tr("Conversazione identica alla riga {0} di «{1}»", fmt_int(self.full[a]), self.name), "overlap_chat"
+            return tr("Conversazione identica alla riga {0} di «{1}»", fmt_int(self.number(self.full[a])), self.name), "overlap_chat"
         if b is not None and b in self.question:
-            return tr("Stessa domanda della riga {0} di «{1}»", fmt_int(self.question[b]), self.name), "overlap_question"
+            return tr("Stessa domanda della riga {0} di «{1}»", fmt_int(self.number(self.question[b])), self.name), "overlap_question"
         return None
 
 
@@ -567,7 +569,10 @@ class Checker:
         """{(riga, colonna): [Issue]} per le sole celle con problemi."""
         cols = [c for c in (self.store.col(k) for k in self.chats) if c is not None]
         ids = np.asarray(self.store.rows if ids is None else ids, dtype=np.int64)
-        out = {}
+        out = {(int(r), LINE): [Issue(int(r), LINE, "format", None, tr("La riga non è un oggetto JSON valido: {0}",
+                                                                        self.store.source.error(int(r))), code="not_json")]
+               for r in self.store.broken_rows(ids)}
+        ids = self.store.valid_rows(ids)
         for key, dim in self.dims.items():
             c = self.store.col(key)
             for a in range(0, len(ids) if c is not None else 0, BATCH):

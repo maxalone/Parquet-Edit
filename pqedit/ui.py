@@ -31,7 +31,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QGridLayout, QRa
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from . import chatcheck, core, csvimport, desktop, i18n, icons, jsonl
-from .chatui import ConversationDialog, GuideDialog, HelpBox, IssuesPanel, NoticeBar, compare_tip, exact_text, json_text, load_text
+from .chatui import ConversationDialog, GuideDialog, HelpBox, IssuesPanel, LineDialog, NoticeBar, compare_tip, exact_text, json_text, load_text
 from .core import Filter, FILTER_OPS
 from .extras import QualityDialog, ReadingPanel
 from .fmt import _local, fmt_bytes, fmt_int, fmt_num
@@ -43,7 +43,7 @@ CSV_EXT = (".csv", ".tsv", ".txt", ".tab")
 AUTOSAVE_MS = 30_000
 
 APP_NAME = "Parquet Edit"
-APP_VERSION = "1.5.1"
+APP_VERSION = "1.6.0"
 APP_AUTHOR = "Massimo Camplone"
 APP_SITE = "https://tangram.page"
 PAGE = 256
@@ -53,6 +53,7 @@ AL = Qt.AlignmentFlag
 
 MOD_BRUSH = QBrush(QColor(255, 176, 0, 90))
 NEW_BRUSH = QBrush(QColor(56, 168, 72, 70))
+BAD_BRUSH = QBrush(QColor(214, 48, 49, 70))         # riga JSONL non valida
 NULL_BRUSH = QBrush(QColor(140, 140, 140))
 
 TYPE_CHOICES = [
@@ -189,6 +190,11 @@ class ParquetModel(QAbstractTableModel):
         if st.read_only:
             return tr("Il file fa parte di una tabella {0} ed è aperto in sola lettura. Usa «Modifica una copia».",
                       st.read_only)
+        if st.source and st.source.broken and not isinstance(change, jsonl.LineRepair) and not core.adds_column(change):
+            hit = next((r for r, _ in change.cells() if r in st.source.broken), None) if hasattr(change, "cells") else None
+            if hit is not None:
+                return tr("La riga {0} non è valida: prima correggila per intero (doppio clic).",
+                          fmt_int(int(st.data_positions([hit])[0]) + 1))
         key = st.key_column()
         if key is None or not core.touches(change, key.key):
             return None
@@ -266,10 +272,24 @@ class ParquetModel(QAbstractTableModel):
 
     def needs_dialog(self, index: QModelIndex) -> bool:
         col = self.column(index.column())
-        if core.is_nested(col.type):
+        if core.is_nested(col.type) or self.is_broken(index.row()):
             return True
         v = self.text(index.row(), index.column())
         return v is not None and (len(v) > 200 or "\n" in v)
+
+    def is_broken(self, row: int) -> bool:
+        """Vero se la riga del JSONL non e' un oggetto JSON: si vede il testo, non i valori."""
+        src = self.store.source
+        return bool(src and src.broken) and int(self.store.view[row]) in src.broken
+
+    def _broken_data(self, r: int, c: int, role):
+        if role == R.DisplayRole:
+            return "⚠ " + self.store.source.raw(self.row_id(r))[:1200].decode("utf-8", "replace")[:300].strip() if c == 0 else ""
+        if role == R.ToolTipRole:
+            return tr("Riga non valida: doppio clic per correggerla")
+        if role == R.BackgroundRole:
+            return BAD_BRUSH
+        return "" if role == R.EditRole else None
 
     # ---- Qt API
     def rowCount(self, parent=QModelIndex()):
@@ -282,6 +302,8 @@ class ParquetModel(QAbstractTableModel):
         if not index.isValid() or self.store is None:
             return None
         r, c = index.row(), index.column()
+        if self.is_broken(r):
+            return self._broken_data(r, c, role)
         if role == R.DisplayRole:
             v = self.shown(r, c)
             if v is None:
@@ -345,7 +367,7 @@ class ParquetModel(QAbstractTableModel):
             return fmt_int(section + 1)
         if role == R.ToolTipRole:
             if rid < self.store.n_base:
-                return tr("Riga {0} del file originale", fmt_int(rid + 1))
+                return tr("Riga {0} del file originale", fmt_int(self.store.source.number(rid) if self.store.source else rid + 1))
             return tr("Riga aggiunta")
         if role == R.ForegroundRole and self.store.is_new_row(rid):
             return QBrush(QColor(46, 140, 60))
@@ -355,7 +377,7 @@ class ParquetModel(QAbstractTableModel):
         if not index.isValid():
             return Qt.ItemFlag.NoItemFlags
         base = Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled
-        return base if self.store.read_only else base | Qt.ItemFlag.ItemIsEditable
+        return base if self.store.read_only or self.is_broken(index.row()) else base | Qt.ItemFlag.ItemIsEditable
 
     def try_set(self, index: QModelIndex, text: str) -> Optional[str]:
         """Applica il testo digitato. Ritorna un messaggio d'errore o None."""
@@ -530,7 +552,7 @@ class CellDialog(QDialog):
             self.edit.setPlainText(json_text(json.loads(exact_text(self.edit, self.shown))))
             self.err.clear()
         except ValueError as e:
-            self.err.setText(tr("JSON non valido: {0}", e))
+            self.err.setText(tr("JSON non valido: {0}", core.json_error(e)))
 
     def set_null(self):
         self.result_arr = pa.nulls(1, self.col.type)
@@ -699,7 +721,12 @@ class InfoDialog(QDialog):
             lbl.setWordWrap(True)
             form.addRow(label, lbl)
 
-        if info is None:
+        if info is None and store.file:
+            add(tr("Percorso:"), store.file)
+            if os.path.exists(store.file):
+                add(tr("Dimensione:"), fmt_bytes(os.path.getsize(store.file)))
+            add(tr("Righe non valide:"), fmt_int(len(store.broken_rows())))
+        elif info is None:
             add(tr("Stato:"), tr("File nuovo, non ancora salvato"))
         else:
             add(tr("Percorso:"), info.path)
@@ -1687,7 +1714,7 @@ class MainWindow(QMainWindow):
             self.import_csv(path)
             return
         if os.path.splitext(path)[1].lower() in jsonl.EXTENSIONS:
-            self.import_jsonl(path)
+            self.open_jsonl(path, ask)
             return
         if ask and not self.maybe_save():
             return
@@ -1808,8 +1835,6 @@ class MainWindow(QMainWindow):
     def _import_done(self, msg: str, append: bool, notes: list):
         if not append:
             msg += tr(". Salva (Ctrl+S) per creare il file Parquet")
-            if self.store.source:
-                msg += tr(", oppure File → Esporta vista in JSONL per riscrivere il JSONL")
         if notes:
             QMessageBox.information(self, APP_NAME, msg + ".\n\n" + "\n".join(notes))
         else:
@@ -1833,14 +1858,16 @@ class MainWindow(QMainWindow):
         return made.index(box.clickedButton()) if box.clickedButton() in made else -1
 
     def import_jsonl(self, path: str):
-        name, append = os.path.basename(path), False
+        """Dal comando Importa: aggiunge le righe al file aperto, oppure apre il JSONL."""
+        name = os.path.basename(path)
+        choice = 0
         if self.store is not None and not self.store.read_only:
             choice = self._ask(tr("Dove vuoi importare «{0}»?", name),
                                [tr("Nuovo file"), tr("Aggiungi le righe in fondo al file aperto")])
-            if choice < 0:
-                return
-            append = choice == 1
-        if not append and not self.maybe_save():
+        if choice < 0:
+            return
+        if choice == 0:
+            self.open_jsonl(path)
             return
         store, skip = self.store, False
         while True:
@@ -1848,7 +1875,7 @@ class MainWindow(QMainWindow):
 
             def work(p):
                 try:
-                    return jsonl.import_into(path, store, skip, p) if append else jsonl.import_new(path, skip, p)
+                    return jsonl.import_into(path, store, skip, p)
                 except jsonl.InvalidLines as e:
                     invalid.append(str(e))
                     return None
@@ -1862,15 +1889,29 @@ class MainWindow(QMainWindow):
             skip = True
         data, report = res
         self.settings.setValue("last_dir", os.path.dirname(path))
-        if append:
-            if not self._append_rows(list(data.items()), report.rows, name):
-                return
-        else:
-            self._new_from_table(data, path)
-            self.store.source = report.source
-        cols = len(data) if append else data.num_columns
-        self._import_done(tr("Importate {0} righe e {1} colonne da {2}", fmt_int(report.rows), cols, name),
-                          append, report.notes())
+        if self._append_rows(list(data.items()), report.rows, name):
+            self._import_done(tr("Importate {0} righe e {1} colonne da {2}", fmt_int(report.rows), len(data), name),
+                              True, report.notes())
+
+    def open_jsonl(self, path: str, ask: bool = True):
+        """Apre il JSONL come documento: Salva riscrive lo stesso file."""
+        if ask and not self.maybe_save():
+            return
+        name = os.path.basename(path)
+        ok, res = self.run_task(tr("Apertura di {0}…", name), lambda p: jsonl.load(path, p))
+        if not ok:
+            return
+        store, report = res
+        self.set_store(store, store.file)
+        if store.file is None:              # array JSON: si salva come JSONL o Parquet
+            self.settings.setValue("last_dir", os.path.dirname(path))
+            self.suggested_path = os.path.splitext(path)[0] + ".jsonl"
+            self.force_dirty = True
+            self.update_title()
+        elif self._restore_key():
+            return
+        self.status(" ".join([tr("Aperto: {0} righe, {1} colonne, {2}", fmt_int(report.rows), len(store.columns),
+                                 fmt_bytes(os.path.getsize(path))) + ".", *report.notes()]), ms=10000)
 
     def export_jsonl(self):
         if self.store is None:
@@ -1888,6 +1929,8 @@ class MainWindow(QMainWindow):
             msg = tr("Esportate {0} righe in {1}", fmt_int(rep.rows), os.path.basename(path))
             if rep.not_finite:
                 msg += tr(" · {0} valori NaN o infiniti scritti come null", fmt_int(rep.not_finite))
+            if rep.broken:
+                msg += tr(" · {0} righe non valide lasciate come sono", fmt_int(rep.broken))
             self.status(msg)
 
     # ---------------------------------------------------------- dataset, chiave, lettura
@@ -1987,7 +2030,8 @@ class MainWindow(QMainWindow):
     def _offer_check(self):
         """Fascia per i file con conversazioni o embedding; il controllo parte solo se lo si chiede."""
         wanted = self.store is not None and self.a_offer.isChecked() and self.issues.checker is None
-        self.notice.offer(*(chatcheck.looks_like(self.store) if wanted else (False, False)))
+        broken = len(self.store.broken_rows()) if self.store is not None and self.issues.checker is None else 0
+        self.notice.offer(*(chatcheck.looks_like(self.store) if wanted else (False, False)), broken)
 
     def _toggle_offer(self, on: bool):
         self.settings.setValue("offer_check", on)
@@ -2004,9 +2048,9 @@ class MainWindow(QMainWindow):
 
         def work(p):
             checker = chatcheck.Checker(st, reference)
-            return checker, checker.run(progress=p) if checker.keys else {}
+            return checker, checker.run(progress=p)
         ok, res = self.run_task(tr("Controllo di conversazioni ed embedding…"), work)
-        if ok and not res[0].keys:
+        if ok and not res[0].keys and not res[1]:
             QMessageBox.information(self, APP_NAME, tr(
                 "Nessuna colonna contiene conversazioni o embedding.\n\nLe conversazioni hanno messaggi con i campi role e "
                 "content (o text), oppure from e value, in una lista o come testo JSON. Gli embedding sono liste di almeno 16 "
@@ -2034,7 +2078,8 @@ class MainWindow(QMainWindow):
     def goto_issue(self, issue):
         """Mostra la conversazione nel punto del problema."""
         st = self.store
-        row, ci = np.nonzero(st.view == issue.row_id)[0], st.col_index(issue.col_key)
+        row = np.nonzero(st.view == issue.row_id)[0]
+        ci = 0 if issue.col_key == jsonl.LINE else st.col_index(issue.col_key)
         if ci < 0:
             return
         if not len(row):
@@ -2053,6 +2098,11 @@ class MainWindow(QMainWindow):
 
     def fix_issue(self, issue):
         """Apre la correzione; a problema risolto passa a quello che ne prende il posto nell'elenco."""
+        if issue.col_key == jsonl.LINE:
+            if not self.store.read_only:
+                self.goto_issue(issue)
+                self.fix_line(issue.row_id, issue)
+            return
         st, col = self.store, self.store.col(issue.col_key)
         if col is None or st.read_only or issue.kind == "overlap":
             return
@@ -2079,6 +2129,34 @@ class MainWindow(QMainWindow):
                 return
         now = self.issues.current()
         if now is not None and now.ident() != issue.ident():
+            self.goto_issue(now)
+
+    def fix_line(self, rid: int, issue=None):
+        """Corregge una riga JSONL non valida: diventa una riga come le altre."""
+        st = self.store
+        if st.read_only:
+            return
+        text = st.source.text(rid)
+        if text is None:
+            self.show_error(tr("Questa riga non è testo UTF-8: si può solo eliminare."))
+            return
+        found = issue or next(iter(chatcheck.Checker(st).run([rid]).get((rid, jsonl.LINE), ())), None)
+        dlg = LineDialog(self, tr("Correggi la riga {0}", fmt_int(int(st.data_positions([rid])[0]) + 1)), text, found, jsonl.parse_line)
+        if dlg.exec() != QDialog.DialogCode.Accepted or dlg.result_text is None:
+            return
+        try:
+            change = jsonl.repair(st, rid, dlg.result_text)
+        except core.EditorError as e:
+            self.show_error(str(e))
+            return
+        if not self.model.push(change, tr("Correggi la riga {0}", fmt_int(int(st.data_positions([rid])[0]) + 1))):
+            return
+        if self.issues.checker is None:
+            self._offer_check()
+        elif self.issues.stale or not self.issues.checker.keys:         # la riga ha portato colonne o tipi nuovi
+            self.check_chats()
+        now = self.issues.current()
+        if issue is not None and now is not None and now.ident() != issue.ident():
             self.goto_issue(now)
 
     def delete_issue_row(self, issue):
@@ -2172,9 +2250,9 @@ class MainWindow(QMainWindow):
                 if not ok:
                     o.lock.unlock()
                     continue
-                self.set_store(store, o.meta["path"] if store.info else None)
+                self.set_store(store, store.file)
                 self.recovery.adopt(o)
-                self.suggested_path = None if store.info else path
+                self.suggested_path = None if store.file else path
                 self.force_dirty = True
                 self.update_title()
                 self.status(tr("Modifiche recuperate. Salva per conservarle."), ms=15000)
@@ -2200,7 +2278,7 @@ class MainWindow(QMainWindow):
     def save(self) -> bool:
         if self.store is None:
             return False
-        if not self.path or self.store.info is None:
+        if not self.path or self.store.file is None:
             return self.save_as()
         return self._save_to(self.path)
 
@@ -2209,25 +2287,49 @@ class MainWindow(QMainWindow):
             return False
         start = self.path or self.suggested_path or \
             os.path.join(self.settings.value("last_dir", os.path.expanduser("~")), tr("dati.parquet"))
-        path, _ = QFileDialog.getSaveFileName(self, tr("Salva con nome"), start, tr("File Parquet (*.parquet);;Tutti i file (*)"))
+        kinds = [tr("File Parquet (*.parquet)")]
+        if self.store.source:
+            kinds.insert(0 if self._is_jsonl(start) else 1, "JSONL (*.jsonl)")
+        path, kind = QFileDialog.getSaveFileName(self, tr("Salva con nome"), start, ";;".join(kinds + [tr("Tutti i file (*)")]))
         if not path:
             return False
         if not os.path.splitext(path)[1]:
-            path += ".parquet"
+            path += ".jsonl" if "jsonl" in kind else ".parquet"
+        if self._is_jsonl(path) and not self.store.source:
+            self.show_error(tr("Questo file non viene da un JSONL: per crearne uno usa «{0}» nella scheda File.", icons.name("export_jsonl")))
+            return False
         if self._save_to(path):
-            self.path = self.store.info.path       # puo' differire se si e' scelto un altro nome strada facendo
+            self.path = self.store.file       # puo' differire se si e' scelto un altro nome strada facendo
             self._remember_key()
             self.settings.setValue("last_dir", os.path.dirname(path))
             self.update_title()
             return True
         return False
 
+    @staticmethod
+    def _is_jsonl(path: str) -> bool:
+        return os.path.splitext(path)[1].lower() in jsonl.EXTENSIONS
+
+    def _drop_broken(self) -> bool:
+        """Un Parquet non puo' contenere righe non valide: si tolgono solo se l'utente lo decide."""
+        st = self.store
+        bad = st.broken_rows()
+        if not len(bad):
+            return True
+        choice = self._ask(tr("{0} righe non sono JSON valido e non possono entrare in un file Parquet.", fmt_int(len(bad))),
+                           [tr("Mostrale nell'elenco dei problemi"), tr("Salva senza quelle righe")], QMessageBox.Icon.Warning)
+        if choice == 0:
+            self.check_chats()
+        return choice == 1 and self.model.push(core.RowsDelete(st, bad.copy()), tr("Elimina {0} righe", fmt_int(len(bad))))
+
     def _save_to(self, path: str) -> bool:
         if self.view.state() == QAbstractItemView.State.EditingState:
             self.filterbar.value.setFocus()     # il cambio di focus conferma la cella in modifica
             self.view.setFocus()
         store, codec, backup = self.store, self.codec, self.a_backup.isChecked()
-        force = False
+        as_jsonl, force = self._is_jsonl(path), False
+        if not as_jsonl and not self._drop_broken():
+            return False
         if store.changed_on_disk(path):
             choice = self._ask(tr("«{0}» è stato modificato da un altro programma dopo l'apertura.\n\nSe sovrascrivi, "
                                   "le sue modifiche vengono sostituite dalle tue.", os.path.basename(path))
@@ -2239,6 +2341,7 @@ class MainWindow(QMainWindow):
                 return False
             force = True
         ok, info = self.run_task(tr("Salvataggio di {0}…", os.path.basename(path)),
+                                 (lambda p: jsonl.save(store, path, backup, force, p)) if as_jsonl else
                                  lambda p: store.save(path, codec=codec, backup=backup, overwrite_external=force, progress=p))
         if not ok:
             return False
@@ -2250,7 +2353,15 @@ class MainWindow(QMainWindow):
         self.model.headerDataChanged.emit(Qt.Orientation.Horizontal, 0, max(0, self.model.columnCount() - 1))
         self.model.headerDataChanged.emit(Qt.Orientation.Vertical, 0, max(0, self.model.rowCount() - 1))
         self.view.viewport().update()
-        self.status(tr("Salvato: {0} righe, {1}, compressione {2}", fmt_int(info.num_rows), fmt_bytes(info.file_size), info.main_codec) + (tr(" · versione iniziale in .bak") if backup else ""))
+        if as_jsonl:
+            msg = tr("Salvato: {0} righe, {1}", fmt_int(info.rows), fmt_bytes(os.path.getsize(store.file)))
+            if info.not_finite:
+                msg += tr(" · {0} valori NaN o infiniti scritti come null", fmt_int(info.not_finite))
+            if info.broken:
+                msg += tr(" · {0} righe non valide lasciate come sono", fmt_int(info.broken))
+        else:
+            msg = tr("Salvato: {0} righe, {1}, compressione {2}", fmt_int(info.num_rows), fmt_bytes(info.file_size), info.main_codec)
+        self.status(msg + (tr(" · versione iniziale in .bak") if backup else ""))
         return True
 
     def maybe_save(self) -> bool:
@@ -2274,9 +2385,12 @@ class MainWindow(QMainWindow):
         if not os.path.splitext(path)[1]:
             path += ".csv"
         store, excel = self.store, flt == f_xl
-        ok, _ = self.run_task(tr("Esportazione CSV…"), lambda p: store.export_csv(path, excel_it=excel))
+        ids = store.valid_rows(store.view)
+        ok, _ = self.run_task(tr("Esportazione CSV…"), lambda p: store.export_csv(path, excel_it=excel, ids=ids))
         if ok:
-            self.status(tr("Esportate {0} righe in {1}", fmt_int(len(store.view)), os.path.basename(path)))
+            left = len(store.view) - len(ids)
+            self.status(tr("Esportate {0} righe in {1}", fmt_int(len(ids)), os.path.basename(path))
+                        + (tr(" · {0} righe non valide lasciate fuori", fmt_int(left)) if left else ""))
 
     def show_info(self):
         if self.store is not None:
@@ -2467,6 +2581,9 @@ class MainWindow(QMainWindow):
 
     def edit_in_dialog(self, index: QModelIndex, issue=None):
         if self.store is None or not index.isValid():
+            return
+        if self.model.is_broken(index.row()):
+            self.fix_line(self.model.row_id(index.row()))
             return
         col = self.model.column(index.column())
         rid = self.model.row_id(index.row())
