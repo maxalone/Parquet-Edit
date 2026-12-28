@@ -42,7 +42,7 @@ Il controllo di conversazioni ed embedding si può usare anche dentro VS Code, s
 - Apre `.parquet` e `.jsonl`, elenca i problemi, li spiega e permette di correggerli. Non è una griglia: mostra solo le righe con problemi.
 - I dati si elaborano sulla macchina dove stanno i file. Servono Python 3.9 o successivo, PyArrow e NumPy; il plugin cerca da solo gli ambienti che li contengono.
 - **Installare:** cerca «Parquet Edit: dataset checks» tra le estensioni. È su [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=Tangrampage.chat-dataset-checks), per VS Code, e su [Open VSX](https://open-vsx.org/extension/Tangrampage/chat-dataset-checks), per code-server.
-- **Per tutti gli utenti di un cluster:** un ruolo Ansible installa plugin e Python. Si scarica dalle [release](https://github.com/maxalone/Parquet-Edit/releases) che cominciano con «plugin-vscode». È stato provato in ambienti di test con Ubuntu e Rocky Linux 9, non ancora su un cluster reale.
+- **Per tutti gli utenti di un cluster:** un ruolo Ansible installa plugin e Python. Si scarica dalle [release](https://github.com/maxalone/Parquet-Edit/releases) che cominciano con «plugin-vscode». È stato provato in ambienti di test con Ubuntu e Rocky Linux 9.
 - Provato su Linux, in code-server. Non ancora provato su Windows e macOS.
 
 ### Creare l'eseguibile Windows
@@ -310,7 +310,7 @@ The conversation and embedding checks also work inside VS Code, without installi
 - It opens `.parquet` and `.jsonl`, lists the issues, explains them and lets you fix them. It is not a grid: it only shows rows with issues.
 - The data is processed on the machine that holds the files. It needs Python 3.9 or later, PyArrow and NumPy; the extension looks for environments that include them.
 - **Install:** search for “Parquet Edit: dataset checks” among the extensions. It is on the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=Tangrampage.chat-dataset-checks), for VS Code, and on [Open VSX](https://open-vsx.org/extension/Tangrampage/chat-dataset-checks), for code-server.
-- **For all users of a cluster:** an Ansible role installs the extension and Python. Download it from the [releases](https://github.com/maxalone/Parquet-Edit/releases) whose name starts with “plugin-vscode”. It was tested in test environments with Ubuntu and Rocky Linux 9, not yet on a real cluster.
+- **For all users of a cluster:** an Ansible role installs the extension and Python. Download it from the [releases](https://github.com/maxalone/Parquet-Edit/releases) whose name starts with “plugin-vscode”. It was tested in test environments with Ubuntu and Rocky Linux 9.
 - Tested on Linux, in code-server. Not yet tested on Windows and macOS.
 
 ### Build the Windows executable
