@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogBut
                                QVBoxLayout, QWidget)
 
 from . import core, quality
+from .chatcheck import message_keys
 from .fmt import fmt_int, fmt_num
 from .i18n import tr
 
@@ -24,17 +25,18 @@ PRE = "white-space: pre-wrap; margin: 0"
 # ------------------------------------------------------------------ contenuto
 
 def as_chat(value) -> Optional[list]:
-    """[(ruolo, testo)] se il valore e' una conversazione: role/content (OpenAI) oppure from/value (ShareGPT)."""
+    """[(ruolo, testo)] se il valore e' una conversazione: role/content (OpenAI), role/text oppure from/value (ShareGPT)."""
     if not isinstance(value, list) or not value:
         return None
     out = []
     for m in value:
         if not isinstance(m, dict):
             return None
-        role, content = (m.get("role"), m.get("content")) if "role" in m else (m.get("from"), m.get("value"))
+        rk, ck = message_keys(m)
+        role, content = m.get(rk), m.get(ck)
         if not isinstance(role, str):
             return None
-        rest = {k: v for k, v in m.items() if k not in ("role", "content", "from", "value") and v not in (None, [], {})}
+        rest = {k: v for k, v in m.items() if k not in (rk, ck) and v not in (None, [], {})}
         if isinstance(content, list) and all(isinstance(p, dict) for p in content):
             content = "\n".join(p["text"] if isinstance(p.get("text"), str) else json.dumps(p, ensure_ascii=False)
                                 for p in content)

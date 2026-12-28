@@ -48,7 +48,7 @@ CASES = {
     "tool_unanswered": [U(), A(None, tool_calls=[call()]), U(), A()],
     "tool_no_name": [U(), A(None, tool_calls=[call(name=None)]), tool(), A()],
     "tool_bad_args": [U(), A(None, tool_calls=[call(args="{")]), tool(), A()],
-    "tool_dup_id": [U(), A(None, tool_calls=[call()]), tool(), A(None, tool_calls=[call()]), tool(), A()],
+    "tool_dup_id": [U(), A(None, tool_calls=[call(), call()]), tool(), tool(), A()],
     "secret": [U(), A("usa " + TOKEN)], "personal": [U("scrivi a anna@posta-prova.it"), A()]}
 
 
@@ -122,7 +122,7 @@ def test_proposal_acts_on_the_chosen_message():
     ([U(), {"role": "bot", "content": "x"}], "unknown_role"),                          # non somiglia a nessun ruolo
     ([U(), U("b"), {"role": "assistente", "content": ""}], "two_in_row"),
     ([U(), {"role": "utente", "content": "x"}, A()], "unknown_role"),                  # farebbe comparire due user di seguito
-    ([U(), A("-----BEGIN PRIVATE" + " KEY-----\nMIIabc\n-----END PRIVATE" + " KEY-----")], "secret"),
+    ([U(), A("-----BEGIN PRIVATE" + " KEY-----\n" + "MIIabc12" * 6 + "\n-----END PRIVATE" + " KEY-----")], "secret"),
     ([U(), A(None, tool_calls=[call(args='{"n": 4012888888881881}')]), tool(), A()], "personal")])
 def test_no_proposal_when_in_doubt(chat, code):
     _, _, detail, find, _ = next(x for x in inspect_chat(chat) if x[4] == code)

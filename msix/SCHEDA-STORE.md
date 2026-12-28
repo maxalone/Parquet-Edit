@@ -1,34 +1,43 @@
 # Testi per Partner Center
 
 ## Descrizione breve
-Apri, modifica e salva file Parquet come in un foglio di calcolo, con importazione CSV.
+Controlla e correggi i dataset per l'AI: trova i problemi in conversazioni ed embedding nei file Parquet e JSONL, e modificali in una griglia.
 
 ## Descrizione
-Parquet Edit apre i file Apache Parquet in una griglia e permette di modificarli rispettandone tipi, schema e metadati.
+Parquet Edit controlla e corregge i dataset usati per addestrare e valutare modelli AI. Apre file Parquet e JSONL in una griglia, elenca i problemi di conversazioni ed embedding e spiega ognuno. Tutto avviene sul tuo computer: i dati non vengono inviati.
 
+CONTROLLO DEI DATASET
+- Conversazioni nei formati role/content, role/text e from/value: ruoli sconosciuti o fuori ordine, messaggi vuoti, risposta finale mancante
+- Chiamate a strumenti incomplete: senza risposta, senza nome, con argomenti non validi
+- Possibili chiavi di accesso e dati personali: email, telefoni, codici fiscali, IBAN, carte
+- Embedding: vettori a zero, valori mancanti o non validi, dimensioni diverse
+- Doppioni tra due file, per esempio addestramento e test
+- Righe duplicate, valori vuoti e lunghezze dei testi
+
+CORREZIONE
+- Un clic porta alla conversazione, nel punto del problema
+- Ogni problema ha una spiegazione; dove la soluzione è una sola, l'app la propone e cambia solo dopo la tua conferma
+- Le conversazioni si modificano un messaggio alla volta
+- Riesportando un JSONL, le righe e i campi che non hai modificato restano com'erano
+
+EDITOR PARQUET
 - Modifica diretta delle celle, con controllo del valore sul tipo della colonna
 - Righe e colonne: inserisci, duplica, elimina, rinomina, sposta, cambia tipo
-- Menu a schede: ogni funzione ha un pulsante con icona e nome
-- Filtri, ordinamento, trova e sostituisci, annulla e ripeti
-- Copia e incolla con Excel
-- Importazione CSV con rilevamento di codifica, separatore e formato dei numeri
-- Importazione ed esportazione JSONL, esportazione CSV
-- Pannello di lettura per testi lunghi e conversazioni; embedding riassunti
-- Controllo del dataset: righe duplicate, valori vuoti, lunghezze
-- Controllo di conversazioni ed embedding: elenco dei problemi, con la spiegazione di ognuno e come correggerlo
-- Colonna chiave facoltativa, senza NULL né duplicati
+- Filtri, ordinamento, trova e sostituisci, annulla e ripeti, copia e incolla con Excel
+- Importazione CSV con rilevamento di codifica, separatore e formato dei numeri; esportazione CSV e JSONL
 - Strutture annidate (struct, list, map) modificabili come JSON
+- Tipi, schema e metadati rispettati; colonna chiave facoltativa, senza NULL né duplicati
 - Salvataggio atomico con copia .bak, avviso se un altro programma cambia il file, recupero dopo un'interruzione
 
-Il file viene caricato interamente in memoria: per file più grandi della RAM serve un altro strumento. I file di tabelle Delta, Iceberg e Hudi si aprono in sola lettura.
+I controlli cercano per forma: possono esserci falsi allarmi e casi non trovati, quindi un elenco vuoto non prova che il file sia privo di dati personali. Il file viene caricato interamente in memoria: per file più grandi della RAM serve un altro strumento. I file di tabelle Delta, Iceberg e Hudi si aprono in sola lettura.
 
 Interfaccia in italiano, inglese, spagnolo e russo, scelta in base alla lingua di Windows. Autore: Massimo Camplone - https://tangram.page
 
 ## Parole chiave
-parquet, csv, jsonl, arrow, dataset, editor
+parquet, jsonl, dataset, LLM, embedding, csv, editor
 
-## Novità della 1.5.0
-Un solo menu a schede: ogni funzione ha un pulsante con icona e nome. Per ogni problema trovato in conversazioni ed embedding l'app spiega perché è un problema e come si corregge, con il pulsante «Correggi» accanto e, quando la soluzione è una sola, la correzione già proposta. Se apri un file con conversazioni o embedding, un avviso propone il controllo: puoi disattivarlo. Nella scheda Aiuto c'è la guida ai problemi, con un esempio per ciascuno.
+## Novità della 1.5.1
+Molti meno falsi allarmi nel controllo delle conversazioni. Riconosce anche il formato role/text e altri formati di chiamata agli strumenti. Un problema comune a più di metà del file compare una volta sola, con il numero di righe. Riesportando un JSONL cambia solo ciò che hai modificato, e se sostituisci il file resta una copia .bak. Per una conversazione vuota trovi due messaggi già pronti da scrivere.
 
 ## Categoria
 Strumenti di sviluppo
@@ -52,9 +61,9 @@ Almeno uno, PNG, minimo 1366 x 768. Usare un file di esempio senza dati personal
 
 Parquet Edit non raccoglie, non trasmette e non condivide dati personali. I file che apri vengono elaborati soltanto sul tuo computer. L'applicazione non contiene pubblicità, telemetria o sistemi di tracciamento e non richiede un account.
 
-Sul tuo computer vengono conservati: posizione della finestra, elenco dei file recenti, ultima cartella usata, preferenze e, in caso di errore, un registro nella cartella temporanea. Mentre ci sono modifiche non salvate, una copia di recupero dei dati resta in una cartella locale del tuo profilo e viene eliminata quando salvi o scarti; puoi disattivarla dalla scheda File. Al salvataggio viene creata una copia .bak accanto al file; puoi disattivarla dalla scheda File.
+Sul tuo computer vengono conservati: posizione della finestra, elenco dei file recenti, ultima cartella usata, preferenze e, in caso di errore, un registro nella cartella temporanea. Mentre ci sono modifiche non salvate, una copia di recupero dei dati resta in una cartella locale del tuo profilo e viene eliminata quando salvi o scarti; puoi disattivarla dalla scheda File. Al salvataggio, e quando un'esportazione JSONL sostituisce un file, viene creata una copia .bak accanto al file; puoi disattivarla dalla scheda File.
 
 Il link al sito dell'autore e la pagina degli aggiornamenti si aprono solo se li selezioni: l'applicazione non controlla da sola se ci sono nuove versioni. Microsoft Store può raccogliere dati su installazioni ed errori secondo la propria informativa.
 
 Titolare e contatti: Massimo Camplone, tramite https://tangram.page
-Ultimo aggiornamento: 22 dicembre 2026
+Ultimo aggiornamento: 28 dicembre 2026

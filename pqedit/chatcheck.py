@@ -24,9 +24,16 @@ BATCH = 2000
 SAMPLE = 200
 
 ROLES = {"system": "system", "developer": "system", "user": "user", "human": "user", "assistant": "assistant",
-         "gpt": "assistant", "model": "assistant", "chatgpt": "assistant", "function_call": "assistant", "tool": "tool",
-         "function": "tool", "observation": "tool", "ipython": "tool"}
+         "gpt": "assistant", "model": "assistant", "chatgpt": "assistant", "ai": "assistant", "function_call": "assistant",
+         "tool_call": "assistant", "tool": "tool", "function": "tool", "observation": "tool", "ipython": "tool",
+         "tool_response": "tool"}
+# colonne che contengono la risposta quando la conversazione si ferma alla domanda
+REPLIES = {"chosen", "rejected", "completion", "response", "output", "answer"}
 KINDS = ("roles", "empty", "answer", "tools", "format", "vector", "secret", "personal", "overlap")
+# problemi di struttura: se riguardano piu' di meta' delle righe sono quasi sempre il formato scelto da chi ha fatto il file
+SHAPE = {"no_role", "unknown_role", "system_late", "two_in_row", "starts_assistant", "empty", "no_answer", "tool_orphan",
+         "tool_unanswered", "tool_no_name", "tool_bad_args", "tool_dup_id"}
+MANY = 20           # sotto questo numero di righe si elencano comunque tutti
 
 
 def kind_label(kind: str) -> str:
@@ -50,10 +57,21 @@ class Issue:
         return self.row_id, self.col_key, self.kind, self.detail, self.find
 
 
+def common_issues(issues: list, total: int) -> dict:
+    """{(codice, colonna): righe} dei problemi di struttura presenti in piu' di meta' delle righe del file."""
+    rows = {}
+    for i in issues:
+        if i.code in SHAPE:
+            rows.setdefault((i.code, i.col_key), set()).add(i.row_id)
+    return {k: len(v) for k, v in rows.items() if len(v) >= MANY and len(v) * 2 > total}
+
+
 # ------------------------------------------------------------------ lettura
 
 def message_keys(m: dict) -> tuple:
-    return ("role", "content") if m.get("role") is not None or "from" not in m else ("from", "value")
+    if m.get("role") is None and "from" in m:
+        return "from", "value"
+    return "role", "text" if "content" not in m and "text" in m else "content"
 
 
 def _is_chat(v) -> bool:
@@ -75,7 +93,7 @@ def chat_columns(store: core.DataStore) -> list:
         t = core.storage(c.type)
         if core.is_list_like(t) and pa.types.is_struct(t.value_type):
             names = {t.value_type.field(i).name for i in range(t.value_type.num_fields)}
-            if {"role", "content"} <= names or {"from", "value"} <= names:
+            if {"role", "content"} <= names or {"role", "text"} <= names or {"from", "value"} <= names:
                 out.append(c)
         elif core.is_string(t):
             texts = [s for s in core.format_array(store.values(c, store.rows[:SAMPLE])) if s and s.strip()]
@@ -84,22 +102,38 @@ def chat_columns(store: core.DataStore) -> list:
     return out
 
 
+def starter(store: core.DataStore, col: core.Column) -> list:
+    """Due messaggi vuoti con gli stessi nomi di campo delle altre righe."""
+    for text in core.format_array(store.values(col, store.rows[:SAMPLE])):
+        v = _loads(text)
+        if _is_chat(v):
+            rk, ck = message_keys(v[0])
+            return [{rk: "human", ck: ""}, {rk: "gpt", ck: ""}] if rk == "from" else [{rk: "user", ck: ""}, {rk: "assistant", ck: ""}]
+    return [{"role": "user", "content": ""}, {"role": "assistant", "content": ""}]
+
+
 def _text(content) -> str:
     if isinstance(content, str):
         return content
     if isinstance(content, list):
-        return "\n".join(p["text"] for p in content if isinstance(p, dict) and isinstance(p.get("text"), str))
+        return "\n".join(p[k] for p in content if isinstance(p, dict) for k in ("text", "value") if isinstance(p.get(k), str))
     return ""
 
 
 def _is_empty(content) -> bool:
     if isinstance(content, list):       # un'immagine o un'altra parte non testuale conta come contenuto
-        return all(isinstance(p, dict) and p.get("type", "text") in ("text", None) for p in content) \
+        return all(isinstance(p, dict) and p.get("type", "text") in ("text", "reasoning", None) for p in content) \
             and not _text(content).strip()
     return content is None or (isinstance(content, str) and not content.strip())
 
 
 _TEXT_CALL = re.compile(r"<tool_call>\s*[{\[]")
+
+
+def _part_call(content) -> bool:
+    """Una chiamata scritta come parte del contenuto (LLaMA-Factory v1, Anthropic)."""
+    return isinstance(content, list) and any(isinstance(p, dict) and p.get("type") in ("tool_call", "tool_use", "function_call")
+                                             for p in content)
 
 
 def _calls(m: dict, raw_role: str, content) -> list:
@@ -115,7 +149,7 @@ def _calls(m: dict, raw_role: str, content) -> list:
     fn = m.get("function_call")
     if isinstance(fn, dict):
         out.append((None, fn.get("name"), fn.get("arguments")))
-    if raw_role == "function_call":     # LLaMA-Factory: la chiamata e' nel testo
+    if raw_role in ("function_call", "tool_call"):      # LLaMA-Factory, ms-swift: la chiamata e' nel testo
         v = _loads(content) if isinstance(content, str) else content
         for fn in v if isinstance(v, list) and v else [v]:
             fn = fn if isinstance(fn, dict) else {}
@@ -127,7 +161,8 @@ def _calls(m: dict, raw_role: str, content) -> list:
 
 _B = r"(?<![A-Za-z0-9])"
 SECRETS = [(name, re.compile(p)) for name, p in (
-    ("private key", r"-----BEGIN [A-Z ]*PRIVATE KEY[A-Z ]*-----"),
+    # la sola intestazione, citata in una spiegazione, non e' una chiave: dopo deve venire il contenuto
+    ("private key", r"-----BEGIN [A-Z ]*PRIVATE KEY[A-Z ]*-----(?=(?:[^A-Za-z+/]|\\[nrt]){1,24}(?:(?:Proc-Type|DEK-Info)|[A-Za-z0-9+/]{40}))"),
     ("Anthropic", _B + r"sk-ant-[\w-]{20,}"),
     ("OpenAI", _B + r"sk-(?:(?:proj|svcacct|admin)-[\w-]{20,}|[A-Za-z0-9]{32,})"),
     ("AWS", _B + r"A[KS]IA[0-9A-Z]{16}(?![0-9A-Za-z])"),
@@ -136,17 +171,31 @@ SECRETS = [(name, re.compile(p)) for name, p in (
     ("Slack", _B + r"xox[abeprs]-[A-Za-z0-9-]{10,}"),
     ("Google", _B + r"AIza[\w-]{35}(?![\w-])"),
     ("Stripe", _B + r"[rs]k_live_[0-9A-Za-z]{16,}"))]
-_FAKE = re.compile(r"your|example|x{4}|dummy|fake|placeholder|redacted|\.\.\.", re.I)
+_FAKE = re.compile(r"your|example|x{4}|dummy|fake|placeholder|redacted|\.\.\.|1234567890|abcdefgh", re.I)
 
 _EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]{1,64}@((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})\b")
-_PHONE = re.compile(r"(?<![\w+])\+\d{1,3}(?:[ ./-]?\(?\d{1,4}\)?){2,5}(?!\w)")
+_PHONE = re.compile(r"(?<![\w+])\+[1-9]\d{0,2}(?:[ ./-]?\(?\d{1,4}\)?){2,5}(?!\w)")
 _MOBILE_IT = re.compile(r"(?<![\w+.,/-])3[2-9]\d([ ./-]?)\d{3} ?\d{3,4}(?![\w/-]|[.,]\d)")
 _PHONE_WORD = re.compile(r"(?:tel|cell|phone|mobile|whatsapp|numero|móvil|тел)\w*\W{0,12}$", re.I)
 _CF = re.compile(r"(?<!\w)[A-Z]{6}[0-9LMNP-V]{2}[A-EHLMPR-T][0-9LMNP-V]{2}[A-Z][0-9LMNP-V]{3}[A-Z](?!\w)", re.I)
+# domini e nomi segnaposto, e caselle di un ufficio: non identificano una persona
+_FAKE_DOMAIN = re.compile(r"(?:^|\.)(?:example[\w-]*|esempio|ejemplo|(?:your|acme)[\w-]*|(?:my|our|some|any|fake|test|sample)?-?(?:e-?mail|domain|company|website"
+                          r"|organi[sz]ation|business|provider)(?:-?(?:address|name|domain))?)\.[a-z.]+$|\.(?:example|test|invalid|local|localhost)$"
+                          r"|^(?:users\.noreply\.github|openssh)\.com$")
+_FAKE_USER = re.compile(r"example[\w.-]*|(?:your|my|tua|tuo)[._-]?(?:name|nome|e-?mail|user|address|account)[\w.-]*|(?:john|jane)[._-]?doe\d*|user(?:name)?\d*|e-?mail\d*"
+                        r"|test(?:[._-]?user|er)?\d*|someone|somebody|foo|bar|x{3,}|\.+")
+_OFFICE = {"info", "contact", "contacts", "contactus", "contatti", "support", "supporto", "help", "helpdesk", "sales", "admin",
+           "administrator", "office", "noreply", "no-reply", "donotreply", "do-not-reply", "press", "media", "editor", "editorial",
+           "editors", "news", "newsletter", "hello", "jobs", "careers", "recruiting", "hr", "marketing", "service", "services",
+           "customerservice", "customersupport", "customercare", "webmaster", "postmaster", "hostmaster", "abuse", "privacy", "legal",
+           "security", "billing", "accounts", "orders", "feedback", "team", "enquiries", "inquiries", "enquiry", "tips", "events",
+           "reservations", "booking", "bookings", "registration", "mail", "general", "secretary", "segreteria", "amministrazione"}
 _IBAN = re.compile(r"(?<!\w)[A-Z]{2}\d{2}(?: ?[A-Z0-9]){11,30}(?!\w)")
 _IBAN_LEN = {"IT": 27, "SM": 27, "FR": 27, "ES": 24, "DE": 22, "GB": 22, "IE": 22, "CH": 21, "AT": 20, "NL": 18,
              "BE": 16, "PT": 25, "PL": 28, "RO": 24, "GR": 27, "LU": 20, "SE": 24, "DK": 18, "FI": 18, "MT": 31}
 _CARD = re.compile(r"(?<![\w.,-])[3-6]\d{3}(?:[ -]?\d){9,15}(?![\w-]|[.,]\d)")
+_CARD_SHAPE = re.compile(r"\d{15,16}|\d{4}([ -])\d{4}\1\d{4}\1\d{4}|\d{4}([ -])\d{6}\2\d{5}")
+_CARD_ISSUER = re.compile(r"(?:4\d{3}|5[1-5]\d\d|6(?:011|2\d\d|4[4-9]\d|5\d\d))\d{12}|3[47]\d{13}")
 _CF_ODD = dict(zip("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ",
                    (1, 0, 5, 7, 9, 13, 15, 17, 19, 21, 1, 0, 5, 7, 9, 13, 15, 17, 19, 21, 2, 4, 18, 20, 11, 3, 6, 8, 12,
                     14, 16, 10, 22, 25, 24, 23)))
@@ -190,15 +239,38 @@ def find_secrets(text: str) -> list:
     return out
 
 
+def _real_email(text: str, m) -> bool:
+    user, domain = m.group()[:-len(m.group(1)) - 1].lower(), m.group(1)
+    labels = domain.split(".")
+    if not (labels[-1].islower() or labels[-1].isupper()) or (len(labels[-2]) == 1 and domain.lower() != "x.com"):
+        return False        # «cache@v3.When»: il punto di una frase
+    if user == "git" or user in _OFFICE or _FAKE_USER.fullmatch(user) or _FAKE_DOMAIN.search(domain.lower()):
+        return False
+    return not re.search(r"://[^\s/?]*$", text[max(0, m.start() - 80):m.start()])      # utente:password@host di un indirizzo
+
+
+def _real_phone(text: str, m) -> bool:
+    d = re.sub(r"\D", "", m.group())
+    if not 9 <= len(d) <= 15 or re.search(r"123456789|987654321|(\d)\1{6}", d):
+        return False
+    if d[0] == "1" and (len(d) != 11 or d[1] in "01" or d[4] in "01" or "555" in (d[1:4], d[4:7])):
+        return False        # Nord America: 555 e' riservato agli esempi, prefisso e centrale non cominciano con 0 o 1
+    before = text[max(0, m.start() - 4):m.start()].rstrip(" ")[-1:]
+    if before.isdigit() or before == "$" or (before == ")" and m.group()[1:].isdigit()):
+        return False        # una somma
+    return not re.match(r" ?[=*/^<>]", text[m.end():m.end() + 2])
+
+
+def _real_card(s: str) -> bool:
+    d = re.sub(r"\D", "", s)
+    return bool(_CARD_SHAPE.fullmatch(s) and _CARD_ISSUER.fullmatch(d)) and len(set(d)) > 3 and _luhn(d)
+
+
 def find_personal(text: str) -> list:
     """[(tipo, testo trovato)], senza sovrapposizioni."""
     found = []
     if "@" in text:
-        for m in _EMAIL.finditer(text):
-            d = m.group(1).lower()
-            if not (re.search(r"(^|\.)example\.(com|org|net)$|\.(example|test|invalid|local)$", d)
-                    or m.group().startswith("git@")):
-                found.append(("email", m.start(), m.group()))
+        found += [("email", m.start(), m.group()) for m in _EMAIL.finditer(text) if _real_email(text, m)]
     for m in _CF.finditer(text):
         if _cf_ok(m.group()):
             found.append(("cf", m.start(), m.group()))
@@ -206,15 +278,12 @@ def find_personal(text: str) -> list:
         s = _iban(m.group())
         if s:
             found.append(("iban", m.start(), s))
-    for m in _CARD.finditer(text):
-        digits = re.sub(r"\D", "", m.group())
-        if len(digits) <= 19 and len(set(digits)) > 3 and _luhn(digits):
-            found.append(("card", m.start(), m.group()))
-    for m in _PHONE.finditer(text):
-        if 9 <= len(re.sub(r"\D", "", m.group())) <= 15:
-            found.append(("phone", m.start(), m.group()))
+    found += [("card", m.start(), m.group()) for m in _CARD.finditer(text) if _real_card(m.group())]
+    found += [("phone", m.start(), m.group()) for m in _PHONE.finditer(text) if _real_phone(text, m)]
     for m in _MOBILE_IT.finditer(text):
-        if m.group(1) or _PHONE_WORD.search(text[max(0, m.start() - 25):m.start()]):
+        before, after = text[max(0, m.start() - 25):m.start()], text[m.end():m.end() + 3]
+        alone = not (re.search(r"\d[ .,/-]*$", before) or re.match(r"[ .,/-]*\d", after))      # non una riga di numeri
+        if _PHONE_WORD.search(before) or (m.group(1) and alone and len(re.sub(r"\D", "", m.group())) == 10):
             found.append(("phone", m.start(), m.group()))
     out, taken = [], []
     for kind, a, s in found:                    # nell'ordine sopra: un IBAN non e' anche una carta o un telefono
@@ -271,7 +340,7 @@ def inspect_chat(value, column: str = "") -> list:
         return out
     name = column.lower()
     reply_only = name in ("chosen", "rejected", "completion", "response")     # puo' iniziare dalla risposta
-    prev, pending, seen, had_text_call = None, [], set(), False               # pending: (id, nome, messaggio)
+    prev, pending, in_text, listed = None, [], False, False      # pending: (id, nome, messaggio); listed: chiamate nei campi
     order_ok = True
     for i, m in enumerate(value):
         rk, ck = message_keys(m)
@@ -292,7 +361,8 @@ def inspect_chat(value, column: str = "") -> list:
             order_ok = False
             continue
         calls = _calls(m, raw, content) if role == "assistant" else []
-        if role != "tool" and not calls and not m.get("refusal") and _is_empty(content):
+        # un system vuoto dice solo che non ci sono istruzioni
+        if role in ("user", "assistant") and not calls and not m.get("refusal") and _is_empty(content):
             add("empty", "empty", i, tr("Il messaggio «{0}» è vuoto", raw))
         if role == "system":
             if prev not in (None, "system"):
@@ -301,13 +371,16 @@ def inspect_chat(value, column: str = "") -> list:
                 prev = "system"
             continue
         if role == "tool":
-            cid = m.get("tool_call_id")
-            hit = next((p for p in pending if p[0] == cid), None) if cid is not None else \
-                next((p for p in pending if p[0] is None or raw != "tool"), None)
-            if hit:
-                pending.remove(hit)
-            elif order_ok and not (had_text_call and cid is None):
-                add("tools", "tool_orphan", i, tr("Risposta di uno strumento senza una chiamata corrispondente"))
+            many = m.get("tool_call_ids")
+            ids = many if isinstance(many, list) and many else [m.get("tool_call_id") if m.get("tool_call_id") is not None else m.get("id")]
+            for cid in ids:
+                hit = next((p for p in pending if p[0] == cid), None) if cid is not None else None
+                if hit is None and m.get("tool_call_id") is None and not many:
+                    hit = next((p for p in pending if p[0] is None or raw != "tool"), None)
+                if hit:
+                    pending.remove(hit)
+                elif order_ok and not in_text and (listed or cid is not None or prev not in ("assistant", "tool")):
+                    add("tools", "tool_orphan", i, tr("Risposta di uno strumento senza una chiamata corrispondente"))
             prev = "tool"
             continue
         for _, fn, at in pending:
@@ -318,16 +391,16 @@ def inspect_chat(value, column: str = "") -> list:
                 add("roles", "two_in_row", i, tr("Due messaggi «{0}» di seguito", raw))
             elif role == "assistant" and prev in (None, "system") and not reply_only:
                 add("roles", "starts_assistant", i, tr("La conversazione inizia con «{0}» invece che con l'utente", raw))
-        had_text_call = role == "assistant" and bool(_TEXT_CALL.search(_text(content)))
+        listed = bool(calls)
+        in_text = role == "assistant" and not calls and (_part_call(content) or bool(_TEXT_CALL.search(_text(content))))
         for cid, fn, args in calls:
             if not isinstance(fn, str) or not fn.strip():
                 add("tools", "tool_no_name", i, tr("Chiamata senza il nome della funzione"))
             elif not isinstance(_loads(args) if isinstance(args, str) else args, dict):
                 add("tools", "tool_bad_args", i, tr("Argomenti di «{0}» non validi: serve un oggetto JSON", fn),
                     args if isinstance(args, str) else "")
-            if cid is not None and cid in seen:
+            if cid is not None and any(p[0] == cid for p in pending):       # lo stesso id in un altro turno non confonde
                 add("tools", "tool_dup_id", i, tr("Identificativo di chiamata ripetuto: {0}", cid))
-            seen.add(cid)
             pending.append((cid, fn, i))
         prev, order_ok = role, True
     last = len(value) - 1
@@ -471,12 +544,22 @@ def looks_like(store: core.DataStore) -> tuple:
     return bool(chat_columns(store)), bool(vector_columns(store, some))
 
 
+def _stops_early(store: core.DataStore, col) -> bool:
+    chats = [v for v in map(_loads, core.format_array(store.values(col, store.rows[:SAMPLE]))) if _is_chat(v)]
+    return sum(ROLES.get(v[-1][message_keys(v[-1])[0]]) != "assistant" for v in chats) * 2 > len(chats)
+
+
 class Checker:
     """Ricorda le colonne e il file di confronto, per ricontrollare le sole righe cambiate."""
 
-    def __init__(self, store: core.DataStore, reference: Optional[Reference] = None):
+    def __init__(self, store: core.DataStore, reference: Optional[Reference] = None, names: Optional[list] = None):
         self.store, self.reference = store, reference
-        self.chats = [c.key for c in chat_columns(store)]
+        cols = chat_columns(store)
+        self.chats = [c.key for c in cols]
+        # la risposta sta in un'altra colonna: la conversazione si ferma alla domanda, e va bene cosi'
+        known = names or [c.name for c in store.columns]
+        self.prompts = {c.key for c in cols if any(n.lower() in REPLIES for c2, n in zip(store.columns, known) if c2.key != c.key)
+                        and _stops_early(store, c)}
         self.dims = vector_columns(store)
         self.keys = self.chats + list(self.dims)
 
@@ -494,7 +577,7 @@ class Checker:
         for rid, c, value, text in _cells(self.store, cols, ids if cols else ids[:0], progress):
             if value is None and text is not None and text.strip():
                 value = text                    # non e' JSON: segnalato come formato non valido
-            found = [Issue(rid, c.key, *x) for x in inspect_chat(value, c.name)]
+            found = [Issue(rid, c.key, *x) for x in inspect_chat(value, "prompt" if c.key in self.prompts else c.name)]
             same = self.reference.match(value) if self.reference else None
             if same:
                 found.append(Issue(rid, c.key, "overlap", None, same[0], code=same[1]))

@@ -392,11 +392,25 @@ EN = {
     "Automatica (come il sistema)": "Automatic (same as the system)",
     "Il file è in sola lettura: cambiane i permessi o usa «Salva con nome».":
         "The file is read-only: change its permissions or use “Save as”.",
-    "Mostra nel &menu delle applicazioni": "Show in the applications &menu",
-    "Parquet Edit è nel menu delle applicazioni e apre i file .parquet con un doppio clic.\n\n"
-    "Se sposti o rinomini il file AppImage, togli e rimetti questa voce.":
-        "Parquet Edit is in the applications menu and opens .parquet files with a double click.\n\n"
-        "If you move or rename the AppImage file, turn this option off and on again.",
+    "&Menu delle applicazioni…":
+        "&Applications menu…",
+    "Aggiunge Parquet Edit al menu delle applicazioni, oppure lo toglie":
+        "Adds Parquet Edit to the applications menu, or removes it",
+    "Aggiunta al menu delle applicazioni…":
+        "Adding to the applications menu…",
+    "Rimozione dal menu delle applicazioni…":
+        "Removing from the applications menu…",
+    "Parquet Edit è già nel menu delle applicazioni. Vuoi toglierlo?\n\nIl file AppImage e i tuoi dati "
+        "restano dove sono.":
+        "Parquet Edit is already in the applications menu. Do you want to remove it?\n\nThe AppImage file "
+        "and your data stay where they are.",
+    "Togli dal menu":
+        "Remove from menu",
+    "Parquet Edit è nel menu delle applicazioni e apre i file .parquet con un doppio clic.\n\nSe "
+        "sposti o rinomini il file AppImage, aprilo una volta dalla nuova posizione: la voce si aggiorna "
+        "da sola.":
+        "Parquet Edit is in the applications menu and opens .parquet files with a double click.\n\nIf you "
+        "move or rename the AppImage file, open it once from the new location: the entry updates itself.",
     "Voce rimossa dal menu delle applicazioni.": "Removed from the applications menu.",
     "La nuova lingua sarà attiva al prossimo avvio.": "The new language will be active the next time you start the app.",
     "Ordine delle date: {0}": "Date order: {0}",
@@ -422,6 +436,8 @@ EN = {
     "Importazione di {0}…": "Importing {0}…",
     "Importa {0} righe da {1}": "Import {0} rows from {1}",
     "Importate {0} righe e {1} colonne da {2}": "Imported {0} rows and {1} columns from {2}",
+    ", oppure File → Esporta vista in JSONL per riscrivere il JSONL":
+        ", or File → Export view to JSONL to write the JSONL again",
     ". Salva (Ctrl+S) per creare il file Parquet": ". Save (Ctrl+S) to create the Parquet file",
     "(nessuno)": "(none)",
     "dati.parquet": "data.parquet",
@@ -745,6 +761,10 @@ EN = {
     "Nessun problema trovato dai controlli.": "The checks found no issues.",
     "Nessun controllo eseguito.": "No check has been run.",
     "Ignorati: {0}.": "Ignored: {0}.",
+    "Succede in {0} righe su {1}: forse il file è fatto così apposta. Compare una volta sola; «Ignora» vale per "
+    "tutte.":
+        "It happens in {0} rows out of {1}: the file may be made this way on purpose. It is listed once; “Ignore” "
+        "applies to all.",
     "Confronto con «{0}».": "Compared with “{0}”.",
     "I dati sono cambiati: premi «Ricontrolla tutto».": "The data has changed: press “Check everything again”.",
     "Aggiungi sotto": "Add below",
@@ -771,10 +791,10 @@ EN = {
         "Parquet and JSONL (*.parquet *.parq *.pq *.jsonl *.ndjson *.json);;All files (*)",
     "Lettura di {0}…": "Reading {0}…",
     "Nessuna colonna contiene conversazioni o embedding.\n\nLe conversazioni hanno messaggi con i campi "
-    "role e content, oppure from e value, in una lista o come testo JSON. Gli embedding sono liste di "
+    "role e content (o text), oppure from e value, in una lista o come testo JSON. Gli embedding sono liste di "
     "almeno 16 numeri con la virgola.":
         "No column contains conversations or embeddings.\n\nConversations have messages with the fields "
-        "role and content, or from and value, in a list or as JSON text. Embeddings are lists of at "
+        "role and content (or text), or from and value, in a list or as JSON text. Embeddings are lists of at "
         "least 16 floating-point numbers.",
     "Filtro tolto per mostrare la riga {0}.": "Filter cleared to show row {0}.",
     "Correggi la conversazione · riga {0}": "Fix the conversation · row {0}",

@@ -13,10 +13,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Build, test e selftest
+      - name: Build, test, selftest e pacchetto Store
         shell: pwsh
-        run: ./build.ps1
+        run: ./build.ps1 -Msix
       - uses: actions/upload-artifact@v4
         with:
           name: ParquetEditor-win64
           path: dist/ParquetEditor-*-win64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ParquetEdit-msix
+          path: dist/ParquetEdit-*.msix

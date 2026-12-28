@@ -1,34 +1,43 @@
 # Ficha en español para Partner Center
 
 ## Descripción breve
-Abre, edita y guarda archivos Parquet como en una hoja de cálculo, con importación de CSV.
+Comprueba y corrige datasets para IA: encuentra problemas en conversaciones y embeddings de archivos Parquet y JSONL, y edítalos en una cuadrícula.
 
 ## Descripción
-Parquet Edit abre los archivos Apache Parquet en una cuadrícula y permite editarlos respetando sus tipos, esquema y metadatos.
+Parquet Edit comprueba y corrige los datasets que se usan para entrenar y evaluar modelos de IA. Abre archivos Parquet y JSONL en una cuadrícula, enumera las incidencias de conversaciones y embeddings y explica cada una. Todo ocurre en tu ordenador: los datos no se envían.
 
+COMPROBACIÓN DE DATASETS
+- Conversaciones en los formatos role/content, role/text y from/value: roles desconocidos o fuera de orden, mensajes vacíos, falta de la respuesta final
+- Llamadas a herramientas incompletas: sin respuesta, sin nombre o con argumentos no válidos
+- Posibles claves de acceso y datos personales: correos electrónicos, teléfonos, códigos fiscales italianos, IBAN, tarjetas
+- Embeddings: vectores a cero, valores ausentes o no válidos, dimensiones distintas
+- Duplicados entre dos archivos, por ejemplo entrenamiento y prueba
+- Filas duplicadas, valores vacíos y longitud de los textos
+
+CORRECCIÓN
+- Un clic lleva a la conversación, en el punto de la incidencia
+- Cada incidencia tiene una explicación; cuando solo hay una solución, la aplicación la propone y no cambia nada hasta que confirmas
+- Las conversaciones se editan mensaje a mensaje
+- Al volver a exportar un JSONL, las filas y los campos que no has modificado quedan como estaban
+
+EDITOR DE PARQUET
 - Edición directa de las celdas, con cada valor comprobado según el tipo de la columna
 - Filas y columnas: insertar, duplicar, eliminar, cambiar nombre, mover, cambiar tipo
-- Menú con pestañas: cada función tiene un botón con icono y nombre
-- Filtros, orden, buscar y reemplazar, deshacer y rehacer
-- Copiar y pegar con Excel
-- Importación de CSV con detección de codificación, separador y formato de números y fechas
-- Importación y exportación de JSONL, exportación a CSV
-- Panel de lectura para textos largos y conversaciones; embeddings resumidos
-- Comprobación del dataset: filas duplicadas, valores vacíos, longitudes
-- Comprobación de conversaciones y embeddings: lista de incidencias, con la explicación de cada una y cómo corregirla
-- Columna clave opcional, sin NULL ni duplicados
+- Filtros, orden, buscar y reemplazar, deshacer y rehacer, copiar y pegar con Excel
+- Importación de CSV con detección de codificación, separador y formato de números y fechas; exportación a CSV y JSONL
 - Estructuras anidadas (struct, list, map) editables como JSON
+- Tipos, esquema y metadatos respetados; columna clave opcional, sin NULL ni duplicados
 - Guardado atómico con copia .bak, aviso si otro programa cambia el archivo, recuperación tras una interrupción
 
-El archivo se carga entero en memoria: para archivos mayores que la RAM hace falta otra herramienta. Los archivos de tablas Delta, Iceberg y Hudi se abren en modo de solo lectura.
+Las comprobaciones buscan patrones: puede haber falsas alarmas y casos no detectados, así que una lista vacía no demuestra que el archivo no contenga datos personales. El archivo se carga entero en memoria: para archivos mayores que la RAM hace falta otra herramienta. Los archivos de tablas Delta, Iceberg y Hudi se abren en modo de solo lectura.
 
 Interfaz en español, inglés, italiano y ruso, elegida según el idioma de Windows. Autor: Massimo Camplone - https://tangram.page
 
 ## Palabras clave
-parquet, csv, jsonl, arrow, dataset, editor
+parquet, jsonl, dataset, LLM, embedding, csv, editor
 
-## Novedades de la 1.5.0
-Un solo menú con pestañas: cada función tiene un botón con icono y nombre. Para cada incidencia encontrada en conversaciones y embeddings, la aplicación explica por qué es un problema y cómo se corrige, con el botón «Corregir» al lado y, cuando solo hay una solución, la corrección ya propuesta. Al abrir un archivo con conversaciones o embeddings, un aviso propone la comprobación: puedes desactivarlo. En la pestaña Ayuda hay una guía de incidencias, con un ejemplo de cada una.
+## Novedades de la 1.5.1
+Muchas menos falsas alarmas en la comprobación de conversaciones. También reconoce el formato role/text y otros formatos de llamada a herramientas. Una incidencia común a más de la mitad del archivo aparece una sola vez, con el número de filas. Al volver a exportar un JSONL solo cambia lo que has modificado y, si sustituyes el archivo, queda una copia .bak. Para una conversación vacía encuentras dos mensajes listos para escribir.
 
 ## Enlaces
 - Sitio web (en inglés): https://parquetedit.tangram.page/en/

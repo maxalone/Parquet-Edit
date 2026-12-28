@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import copy
+import html
 import json
 from collections import Counter
 from typing import Optional
@@ -108,10 +109,10 @@ class HelpBox(QFrame):
             row.addWidget(button, 0, Qt.AlignmentFlag.AlignVCenter)
         self._colors()
 
-    def show_issue(self, issue: Optional[Issue]):
+    def show_issue(self, issue: Optional[Issue], note: str = ""):
         if issue is not None:
             self.title.setText(issue.detail or guide.explain(issue.code)[0])
-            self.text.setText(guide.short_html(issue.code, self.inside))
+            self.text.setText((f"<b>{html.escape(note)}</b><br>" if note else "") + guide.short_html(issue.code, self.inside))
         self.setVisible(issue is not None)
 
     def _colors(self):
@@ -246,6 +247,9 @@ class IssuesPanel(QDockWidget):
         self.checker: Optional[chatcheck.Checker] = None
         self.found: dict = {}
         self.ignored: set = set()
+        self.quiet: set = set()     # (codice, colonna) ignorati in tutto il file
+        self.common: dict = {}      # (codice, colonna) -> righe, se il problema riguarda piu' di meta' del file
+        self.touched = 0            # righe con problemi, comprese quelle riassunte in una voce sola
         self.checked = np.zeros(0, dtype=np.int64)
         self.stale = False
         self._quiet = False
@@ -313,12 +317,12 @@ class IssuesPanel(QDockWidget):
 
     # ---- contenuto
     def clear(self):
-        self.checker, self.found, self.ignored, self.stale = None, {}, set(), False
+        self.checker, self.found, self.ignored, self.quiet, self.stale = None, {}, set(), set(), False
         self.checked = np.zeros(0, dtype=np.int64)
         self.refresh()
 
     def set_result(self, checker, found: dict):
-        self.checker, self.found, self.ignored = checker, found, set()
+        self.checker, self.found, self.ignored, self.quiet = checker, found, set(), set()
         self.checked = checker.store.rows.copy()
         self._quiet = True
         self.kind.setCurrentIndex(0)
@@ -353,7 +357,8 @@ class IssuesPanel(QDockWidget):
             self.refresh()
 
     def visible_issues(self) -> list:
-        """Problemi ancora presenti, nell'ordine delle righe del file."""
+        """Problemi ancora presenti, nell'ordine delle righe del file. Quelli comuni a quasi tutto il file compaiono una volta."""
+        self.common, self.touched = {}, 0
         if self.checker is None or not self.found:
             return []
         st = self.checker.store
@@ -362,7 +367,26 @@ class IssuesPanel(QDockWidget):
             return []
         pos = st.data_positions([r for r, _ in cells])
         order = sorted((int(p), st.col_index(c[1]), c) for p, c in zip(pos, cells) if p >= 0)
-        return [i for _, _, c in order for i in self.found[c] if i.ident() not in self.ignored]
+        issues = [i for _, _, c in order for i in self.found[c]]
+        self.common = chatcheck.common_issues(issues, len(st.rows))
+        out, shown, touched = [], set(), set()
+        for i in issues:
+            k = i.code, i.col_key
+            if k in self.quiet or i.ident() in self.ignored:
+                continue
+            touched.add(i.row_id)
+            if k in self.common:
+                if k in shown:
+                    continue
+                shown.add(k)
+            out.append(i)
+        self.touched = len(touched)
+        return out
+
+    def same_note(self, issue: Optional[Issue]) -> str:
+        n = self.common.get((issue.code, issue.col_key)) if issue else None
+        return tr("Succede in {0} righe su {1}: forse il file è fatto così apposta. Compare una volta sola; «Ignora» vale per "
+                  "tutte.", fmt_int(n), fmt_int(len(self.checker.store.rows))) if n else ""
 
     def refresh(self):
         """Ricostruisce l'elenco senza spostare la griglia; resta selezionato lo stesso problema o quello che segue."""
@@ -403,10 +427,10 @@ class IssuesPanel(QDockWidget):
         if self.checker is None:
             self.summary.setText(tr("Nessun controllo eseguito."))
             return
-        text = tr("Problemi: {0}, in {1} righe su {2}.", fmt_int(len(issues)), fmt_int(len({i.row_id for i in issues})),
+        text = tr("Problemi: {0}, in {1} righe su {2}.", fmt_int(len(issues)), fmt_int(self.touched),
                   fmt_int(len(self.checker.store.rows))) if issues else tr("Nessun problema trovato dai controlli.")
-        if self.ignored:
-            text += " " + tr("Ignorati: {0}.", fmt_int(len(self.ignored)))
+        if self.ignored or self.quiet:
+            text += " " + tr("Ignorati: {0}.", fmt_int(len(self.ignored) + len(self.quiet)))
         if self.checker.reference:
             text += " " + tr("Confronto con «{0}».", self.checker.reference.name)
         if self.stale:
@@ -453,7 +477,10 @@ class IssuesPanel(QDockWidget):
     def ignore(self):
         it = self.current()
         if it is not None:
-            self.ignored.add(it.ident())
+            if (it.code, it.col_key) in self.common:
+                self.quiet.add((it.code, it.col_key))
+            else:
+                self.ignored.add(it.ident())
             self.refresh()
             self._go()
 
@@ -473,7 +500,7 @@ class IssuesPanel(QDockWidget):
 
     def _sync(self):
         why, it = self.why_not(), self.current()
-        self.help.show_issue(it)
+        self.help.show_issue(it, self.same_note(it))
         for b, k in ((self.b_fix, "fix"), (self.b_delete, "delete"), (self.b_ignore, "ignore"),
                      (self.b_compare, "compare"), (self.b_check, "check")):
             if b.property("tip") is None:

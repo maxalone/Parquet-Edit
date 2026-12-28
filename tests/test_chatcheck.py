@@ -308,3 +308,48 @@ def test_speed():
     t0 = time.perf_counter()
     assert not Checker(st).run() and time.perf_counter() - t0 < 20
     print(f"{time.perf_counter() - t0:.2f} s")
+
+
+def test_role_and_text_conversations():
+    st = DataStore.from_table(pa.table({"m": [[{"role": "user", "text": "q"}, {"role": "assistant", "text": ""}]]}))
+    found = Checker(st).run()
+    assert [(i.code, i.message) for v in found.values() for i in v] == [("empty", 1)]
+
+
+def test_a_problem_of_the_whole_file_is_listed_once(win, tmp_path):   # noqa: F811
+    p = str(tmp_path / "many.parquet")
+    pq.write_table(pa.table({"m": [[A("ciao"), U("q"), A("r")]] * 30 + [[U("q"), A("")]] * 2}), p)
+    win.open_path(p, ask=False)
+    win.check_chats()
+    panel = win.issues
+    codes = [i.code for i in panel.model.items]
+    assert codes == ["starts_assistant", "empty", "empty"] and "32" in panel.summary.text()
+    assert "30" in panel.help.text.text()
+    panel._select(1)
+    assert "30" not in panel.help.text.text()
+    panel._select(0)
+    panel.ignore()                                                    # vale per tutte le 30 righe
+    assert [i.code for i in panel.model.items] == ["empty", "empty"]
+    win.check_chats()
+    assert len(panel.model.items) == 3
+
+
+def test_an_empty_conversation_starts_with_two_messages(win, tmp_path, monkeypatch):          # noqa: F811
+    p = str(tmp_path / "e.parquet")
+    rows = [[{"from": "human", "value": "q"}, {"from": "gpt", "value": "r"}], [], None]
+    pq.write_table(pa.table({"c": rows}), p)
+    win.open_path(p, ask=False)
+    win.check_chats()
+
+    def fix(dlg):
+        assert [m["from"] for m in dlg.msgs] == ["human", "gpt"]
+        dlg.text.setPlainText("domanda")
+        dlg.list.setCurrentRow(1)
+        dlg.text.setPlainText("risposta")
+        dlg.accept()
+        return dlg.result()
+    monkeypatch.setattr(ui.ConversationDialog, "exec", fix)
+    for left in (1, 0):
+        win.issues._select(0)
+        win.issues.b_fix.click()
+        assert len(win.issues.model.items) == left

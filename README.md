@@ -70,7 +70,7 @@ Opzioni:
 
 I testi per la scheda e la privacy sono in `msix\SCHEDA-STORE.md` (italiano) e `msix\STORE-LISTING-EN.md` (inglese); la scheda in spagnolo e in russo è in `msix\STORE-LISTING-ES.md` e `msix\STORE-LISTING-RU.md`. A ogni invio la versione (`APP_VERSION` in `pqedit\ui.py`) deve aumentare.
 
-In alternativa il workflow `.github/workflows/build-windows.yml` fa la stessa build su GitHub Actions (avvio manuale o tag `v*`) e pubblica lo zip come artifact.
+In alternativa il workflow `.github/workflows/build-windows.yml` fa la stessa build su GitHub Actions (avvio manuale o tag `v*`), con il pacchetto per lo Store, e pubblica lo zip e il `.msix` come artifact.
 
 Per aprire i `.parquet` con doppio clic: tasto destro su un file → *Apri con* → *Scegli un'altra app* → seleziona `ParquetEditor.exe` → *Usa sempre*.
 
@@ -122,8 +122,8 @@ Prestazioni: 1 milione di righe con virgola decimale e date italiane si importan
 
 ![Pannello di lettura con una conversazione](assets/screenshot-dataset.png)
 
-- **JSONL.** Importa ed esporta file con un oggetto JSON per riga; legge anche un `.json` con un array di oggetti. I testi restano testi, anche se sembrano date o numeri. Le colonne che mescolano tipi diversi diventano testo JSON, e il riepilogo le elenca. In esportazione decimali esatti, date e binari diventano testo; NaN e infinito diventano `null`.
-- **Pannello di lettura (F7).** Mostra per intero la cella o tutta la riga. Le conversazioni `role`/`content` e `from`/`value` sono divise per messaggio.
+- **JSONL.** Importa ed esporta file con un oggetto JSON per riga; legge anche un `.json` con un array di oggetti. I testi restano testi, anche se sembrano date o numeri. Le colonne che mescolano tipi diversi diventano testo JSON, e il riepilogo le elenca. In esportazione decimali esatti, date e binari diventano testo; NaN e infinito diventano `null`. Se i dati vengono da un JSONL, le righe e i campi non modificati si riscrivono com'erano. La prima volta che l'esportazione sostituisce un file, ne resta una copia `.bak`. Dopo un recupero da interruzione le righe originali non ci sono più: l'esportazione riparte dai valori della griglia.
+- **Pannello di lettura (F7).** Mostra per intero la cella o tutta la riga. Le conversazioni `role`/`content`, `role`/`text` e `from`/`value` sono divise per messaggio.
 - **Embedding.** Le liste di almeno 16 numeri con la virgola compaiono come «vettore · 1.536 valori»; il pannello ne mostra norma, minimo, massimo e media. Il contenuto resta completo in copia, modifica ed esportazione. La ricerca su tutte le colonne li salta.
 - **Controllo del dataset (Ctrl+Maiusc+D).** Conta NULL, testi vuoti, valori distinti e lunghezze, e trova le righe duplicate sulle colonne scelte. Le duplicate si possono mostrare o eliminare.
 - **Controllo di conversazioni ed embedding (Ctrl+Maiusc+K).** Elenca i problemi in un pannello; un clic, o F8, apre la conversazione nel punto giusto.
@@ -132,7 +132,7 @@ Prestazioni: 1 milione di righe con virgola decimale e date italiane si importan
   - *Cerca doppioni in un altro file* trova le conversazioni, o le sole domande, presenti anche in un altro file Parquet o JSONL: file di addestramento e file di test non devono averne in comune.
   - Per ogni problema il pannello spiega perché è un problema e come si corregge. *Aiuto → Guida ai problemi* li elenca tutti, con un esempio.
   - *Correggi* modifica un messaggio alla volta. Dove la soluzione è una sola la propone con un pulsante: ruolo scritto male, istruzioni fuori posto, chiave o dato personale. La modifica vale solo dopo OK. I problemi risolti spariscono dall'elenco e tornano con Annulla.
-  - Chiavi e dati personali sono cercati per forma: possono esserci falsi allarmi, da nascondere con *Ignora*, e casi non trovati. Il controllo avviene sul computer, senza rete.
+  - Chiavi e dati personali sono cercati per forma: possono esserci falsi allarmi, da nascondere con *Ignora*, e casi non trovati. Un problema di struttura comune a più di metà delle righe compare una volta sola, con il numero di righe. Il controllo avviene sul computer, senza rete.
 
 ### Lingua, date e numeri
 
@@ -260,7 +260,7 @@ File di 3 milioni di righe e 4 colonne, macchina virtuale a 2 core:
 - `pqedit/csvimport.py`: importazione CSV (rilevamento del formato, inferenza dei tipi, conversione verificata).
 - `pqedit/ui.py`: interfaccia PySide6.
 - `pqedit/selftest.py`: autodiagnosi dell'eseguibile (`ParquetEditor.exe --selftest`, esito in `%TEMP%\parquet-editor-selftest.log`).
-- `tests/`: 264 test (core, CSV, JSONL, protezione dei dati, lingue, MSIX e interfaccia in modalità offscreen). Si eseguono con `$env:QT_QPA_PLATFORM='offscreen'; .\.venv\Scripts\python -m pytest -q tests`.
+- `tests/`: 367 test (core, CSV, JSONL, protezione dei dati, lingue, MSIX e interfaccia in modalità offscreen). Si eseguono con `$env:QT_QPA_PLATFORM='offscreen'; .\.venv\Scripts\python -m pytest -q tests`.
 
 Gli errori imprevisti vengono mostrati con i dettagli e registrati in `%TEMP%\parquet-editor-errori.log`.
 
@@ -338,7 +338,7 @@ Options:
 
 The listing and privacy texts are in `msix\SCHEDA-STORE.md` (Italian) and `msix\STORE-LISTING-EN.md` (English); the Spanish and Russian listings are in `msix\STORE-LISTING-ES.md` and `msix\STORE-LISTING-RU.md`. The version (`APP_VERSION` in `pqedit\ui.py`) must increase with every submission.
 
-Alternatively, the `.github/workflows/build-windows.yml` workflow does the same build on GitHub Actions (started by hand or by a `v*` tag) and publishes the zip as an artifact.
+Alternatively, the `.github/workflows/build-windows.yml` workflow does the same build on GitHub Actions (started by hand or by a `v*` tag), including the Store package, and publishes the zip and the `.msix` as artifacts.
 
 To open `.parquet` files with a double click: right-click a file → *Open with* → *Choose another app* → select `ParquetEditor.exe` → *Always*.
 
@@ -390,8 +390,8 @@ Performance: 1 million rows with decimal commas and Italian dates are imported i
 
 ![Reading pane with a conversation](assets/screenshot-dataset.png)
 
-- **JSONL.** Imports and exports files with one JSON object per line; it also reads a `.json` file with an array of objects. Text stays text, even if it looks like a date or a number. Columns that mix different types become JSON text, and the summary lists them. On export, exact decimals, dates and binary values become text; NaN and infinity become `null`.
-- **Reading pane (F7).** Shows the whole cell or the whole row. `role`/`content` and `from`/`value` conversations are split by message.
+- **JSONL.** Imports and exports files with one JSON object per line; it also reads a `.json` file with an array of objects. Text stays text, even if it looks like a date or a number. Columns that mix different types become JSON text, and the summary lists them. On export, exact decimals, dates and binary values become text; NaN and infinity become `null`. If the data comes from a JSONL file, rows and fields you did not edit are written back as they were. The first time an export replaces a file, a `.bak` copy is kept. After crash recovery the original lines are gone: the export starts from the values in the grid.
+- **Reading pane (F7).** Shows the whole cell or the whole row. `role`/`content`, `role`/`text` and `from`/`value` conversations are split by message.
 - **Embeddings.** Lists of at least 16 floating-point numbers appear as "vector · 1,536 values"; the pane shows their norm, minimum, maximum and mean. The content stays complete when you copy, edit or export. Searching all columns skips them.
 - **Dataset check (Ctrl+Shift+D).** Counts NULLs, empty texts, distinct values and lengths, and finds duplicate rows on the columns you choose. Duplicates can be shown or deleted.
 - **Conversation and embedding check (Ctrl+Shift+K).** Lists the issues in a pane; a click, or F8, opens the conversation at the right point.
@@ -400,7 +400,7 @@ Performance: 1 million rows with decimal commas and Italian dates are imported i
   - *Find duplicates in another file* finds conversations, or just questions, that are also in another Parquet or JSONL file: training and test files must not share any.
   - For each issue the pane explains why it is a problem and how to fix it. *Help → Issue guide* lists them all, with an example.
   - *Fix* edits one message at a time. Where there is only one solution it suggests it with a button: misspelled role, misplaced instructions, key or personal data. The change applies only after OK. Solved issues leave the list and come back with Undo.
-  - Keys and personal data are found by their shape: there can be false alarms, which *Ignore* hides, and missed cases. The check runs on your computer, without a network.
+  - Keys and personal data are found by their shape: there can be false alarms, which *Ignore* hides, and missed cases. A structural issue shared by more than half of the rows is listed once, with the number of rows. The check runs on your computer, without a network.
 
 ### Language, dates and numbers
 
@@ -528,7 +528,7 @@ File with 3 million rows and 4 columns, on a 2-core virtual machine:
 - `pqedit/csvimport.py`: CSV import (format detection, type inference, checked conversion).
 - `pqedit/ui.py`: PySide6 interface.
 - `pqedit/selftest.py`: self-diagnosis of the executable (`ParquetEditor.exe --selftest`, result in `%TEMP%\parquet-editor-selftest.log`).
-- `tests/`: 264 tests (core, CSV, JSONL, data protection, languages, MSIX and interface in offscreen mode). Run them with `$env:QT_QPA_PLATFORM='offscreen'; .\.venv\Scripts\python -m pytest -q tests`.
+- `tests/`: 367 tests (core, CSV, JSONL, data protection, languages, MSIX and interface in offscreen mode). Run them with `$env:QT_QPA_PLATFORM='offscreen'; .\.venv\Scripts\python -m pytest -q tests`.
 
 Unexpected errors are shown with their details and logged in `%TEMP%\parquet-editor-errori.log`.
 

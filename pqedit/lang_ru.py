@@ -346,11 +346,26 @@ RU = {
     "Automatica (come il sistema)": "Автоматически (как в системе)",
     "Il file è in sola lettura: cambiane i permessi o usa «Salva con nome».":
         "Файл доступен только для чтения: измените его разрешения или используйте «Сохранить как».",
-    "Mostra nel &menu delle applicazioni": "Показывать в &меню приложений",
-    "Parquet Edit è nel menu delle applicazioni e apre i file .parquet con un doppio clic.\n\nSe sposti o "
-    "rinomini il file AppImage, togli e rimetti questa voce.":
+    "&Menu delle applicazioni…":
+        "&Меню приложений…",
+    "Aggiunge Parquet Edit al menu delle applicazioni, oppure lo toglie":
+        "Добавляет Parquet Edit в меню приложений или убирает его",
+    "Aggiunta al menu delle applicazioni…":
+        "Добавление в меню приложений…",
+    "Rimozione dal menu delle applicazioni…":
+        "Удаление из меню приложений…",
+    "Parquet Edit è già nel menu delle applicazioni. Vuoi toglierlo?\n\nIl file AppImage e i tuoi dati "
+        "restano dove sono.":
+        "Parquet Edit уже есть в меню приложений. Убрать его?\n\nФайл AppImage и ваши данные останутся на "
+        "месте.",
+    "Togli dal menu":
+        "Убрать из меню",
+    "Parquet Edit è nel menu delle applicazioni e apre i file .parquet con un doppio clic.\n\nSe "
+        "sposti o rinomini il file AppImage, aprilo una volta dalla nuova posizione: la voce si aggiorna "
+        "da sola.":
         "Parquet Edit добавлен в меню приложений и открывает файлы .parquet двойным щелчком.\n\nЕсли вы "
-        "переместите или переименуете файл AppImage, выключите и снова включите этот пункт.",
+        "переместите или переименуете файл AppImage, откройте его один раз из нового места: пункт "
+        "обновится сам.",
     "Voce rimossa dal menu delle applicazioni.": "Пункт удалён из меню приложений.",
     "La nuova lingua sarà attiva al prossimo avvio.": "Новый язык будет применён при следующем запуске.",
     "Ordine delle date: {0}": "Порядок дат: {0}",
@@ -376,6 +391,8 @@ RU = {
     "Importazione di {0}…": "Импорт {0}…",
     "Importa {0} righe da {1}": "Импорт строк: {0} (из {1})",
     "Importate {0} righe e {1} colonne da {2}": "Импортировано строк: {0}, столбцов: {1} (из {2})",
+    ", oppure File → Esporta vista in JSONL per riscrivere il JSONL":
+        ", или «Файл» → «Экспорт видимых строк в JSONL», чтобы снова записать JSONL",
     ". Salva (Ctrl+S) per creare il file Parquet": ". Сохраните (Ctrl+S), чтобы создать файл Parquet",
     "(nessuno)": "(нет)",
     "dati.parquet": "данные.parquet",
@@ -705,6 +722,10 @@ RU = {
     "Nessun problema trovato dai controlli.": "Проверки не нашли проблем.",
     "Nessun controllo eseguito.": "Проверка ещё не выполнялась.",
     "Ignorati: {0}.": "Игнорируется: {0}.",
+    "Succede in {0} righe su {1}: forse il file è fatto così apposta. Compare una volta sola; «Ignora» vale per "
+    "tutte.":
+        "Встречается в строках: {0} из {1}. Возможно, файл так и задуман. Показывается один раз; "
+        "«Игнорировать» действует на все.",
     "Confronto con «{0}».": "Сравнение с «{0}».",
     "I dati sono cambiati: premi «Ricontrolla tutto».": "Данные изменились: нажмите «Проверить всё заново».",
     "Aggiungi sotto": "Добавить ниже",
@@ -731,10 +752,10 @@ RU = {
         "Parquet и JSONL (*.parquet *.parq *.pq *.jsonl *.ndjson *.json);;Все файлы (*)",
     "Lettura di {0}…": "Чтение {0}…",
     "Nessuna colonna contiene conversazioni o embedding.\n\nLe conversazioni hanno messaggi con i campi "
-    "role e content, oppure from e value, in una lista o come testo JSON. Gli embedding sono liste di "
+    "role e content (o text), oppure from e value, in una lista o come testo JSON. Gli embedding sono liste di "
     "almeno 16 numeri con la virgola.":
         "Ни один столбец не содержит диалогов или эмбеддингов.\n\nДиалоги состоят из сообщений с полями "
-        "role и content или from и value, в виде списка или текста JSON. Эмбеддинги — это списки не "
+        "role и content (или text) либо from и value, в виде списка или текста JSON. Эмбеддинги — это списки не "
         "менее чем из 16 чисел с плавающей запятой.",
     "Filtro tolto per mostrare la riga {0}.": "Фильтр снят, чтобы показать строку {0}.",
     "Correggi la conversazione · riga {0}": "Исправить диалог · строка {0}",

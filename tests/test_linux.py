@@ -128,6 +128,67 @@ def test_desktop_entry_really_starts(appimage, tmp_path):
     assert out.read_text() == str(tmp_path / "a b.parquet") + "|"
 
 
+def test_entry_names_the_icon_file(appimage, tmp_path):
+    """Con il solo nome GNOME puo' mostrare un'icona generica fino al nuovo accesso."""
+    desktop.install()
+    text = (tmp_path / "share" / "applications" / (desktop.APP_ID + ".desktop")).read_text(encoding="utf-8")
+    icon = next(x[5:] for x in text.splitlines() if x.startswith("Icon="))
+    assert os.path.isabs(icon) and os.path.getsize(icon) > 0
+    assert desktop._exec_target(text) == str(appimage)
+
+
+def test_repair_updates_only_our_or_orphan_entries(appimage, tmp_path, monkeypatch):
+    entry = tmp_path / "share" / "applications" / (desktop.APP_ID + ".desktop")
+    desktop.repair()
+    assert not entry.exists()                                   # non aggiunge la voce da solo
+    desktop.install()
+    good = entry.read_text(encoding="utf-8")
+    entry.write_text(good.replace("Icon=" + str(tmp_path), "Icon=vecchia"), encoding="utf-8")
+    desktop.repair()
+    assert entry.read_text(encoding="utf-8") == good            # voce della 1.5.0
+    other = tmp_path / "altra.AppImage"
+    other.write_text("")
+    foreign = good.replace(desktop._exec_line(str(appimage)), desktop._exec_line(str(other)))
+    entry.write_text(foreign, encoding="utf-8")
+    desktop.repair()
+    assert entry.read_text(encoding="utf-8") == foreign         # avvia un'altra copia che esiste
+    other.unlink()
+    desktop.repair()
+    assert entry.read_text(encoding="utf-8") == good            # AppImage spostato
+
+
+def test_slow_system_command_does_not_block_install(appimage, monkeypatch):
+    def slow(cmd, **k):
+        raise subprocess.TimeoutExpired(cmd, 20)
+    monkeypatch.setattr(desktop.shutil, "which", lambda c: "/bin/" + c)
+    monkeypatch.setattr(desktop.subprocess, "run", slow)
+    desktop.install()
+    assert desktop.installed()
+
+
+def test_every_click_answers(appimage, tmp_path, monkeypatch):
+    """Il pulsante non ha uno stato acceso o spento: aggiunge e conferma, poi chiede se togliere."""
+    from PySide6.QtWidgets import QApplication, QMessageBox
+    from pqedit import ui
+    app = QApplication.instance() or QApplication([])
+    said, answers = [], [-1, 0]
+    monkeypatch.setattr(QMessageBox, "information", lambda *a, **k: said.append(a[2]))
+    monkeypatch.setattr(ui.MainWindow, "_ask", lambda self, text, b, *a: (said.append(text), answers.pop(0))[1])
+    monkeypatch.setattr(ui.MainWindow, "SETTINGS", ("ParquetEditorTest", "ParquetEditorTest"))
+    monkeypatch.setattr(ui.MainWindow, "RECOVERY_DIR", str(tmp_path / "rec"))
+    w = ui.MainWindow()
+    try:
+        assert not w.a_desktop.isCheckable()
+        state = []
+        for _ in range(3):
+            w.a_desktop.trigger()
+            app.processEvents()
+            state.append(desktop.installed())
+        assert state == [True, True, False] and len(said) == 4
+    finally:
+        w.close()
+
+
 def test_percent_is_escaped():
     assert desktop._exec_line("/a/100%.AppImage") == 'Exec="/a/100%%.AppImage" %f'
 

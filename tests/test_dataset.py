@@ -167,6 +167,7 @@ def test_chat_and_escape():
         body, info = extras.render(arr, 10_000)
         assert "<img" not in body and "&lt;img" in body and "2 messaggi" in info and "tool_calls" in body
     assert extras.as_chat([{"from": "human", "value": "a"}]) == [("human", "a")]
+    assert extras.as_chat([{"role": "user", "text": "a"}]) == [("user", "a")]
     assert extras.as_chat([{"role": "user", "content": [{"type": "text", "text": "q"}]}]) == [("user", "q")]
     assert extras.as_chat([1, 2]) is None and extras.as_chat([{"nome": 1}]) is None and extras.as_chat({}) is None
     body, info = extras.render(pa.array(["riga 1\nriga <2>"]), 10_000)
@@ -265,3 +266,81 @@ def test_speed(tmp_path):
     jsonl.import_new(p)
     st.key_col = 0
     assert not st.key_problems() and len(rep.extra_ids) == n - 50_000 and time.perf_counter() - t0 < 10
+
+
+# ------------------------------------------------------------------ JSONL: cambia solo cio' che si modifica
+
+RAW = ['{"messages":[{"role":"user","content":"è","name":"A"},{"role":"assistant","content":"","tool_calls":["x"]}],"n":1.50}',
+       '{"n": 2, "messages": [{"content": "q", "role": "user", "name": null}, {"role": "assistant", "content": "r"}], "x": "\\u00e8"}',
+       '{"messages": [], "n": null}']
+
+
+def _imported(tmp_path, raw):
+    p = tmp_path / "s.jsonl"
+    p.write_bytes(("\n".join(raw) + "\n").encode())
+    table, rep = jsonl.import_new(str(p))
+    st = DataStore.from_table(table)
+    st.source = rep.source
+    return st, str(p)
+
+
+def _edit(st, row, name, text):
+    c = next(c for c in st.columns if c.name == name)
+    ch = core.CellsChange(st, [(row, c.key, core.parse_value(text, c.type, c.nullable))])
+    ch.apply()
+    return ch
+
+
+def _export(st, p):
+    jsonl.export(st, p, None, st.source, True)
+    return open(p, encoding="utf-8").read().splitlines()
+
+
+def test_untouched_jsonl_comes_back_identical(tmp_path):
+    st, p = _imported(tmp_path, RAW)
+    assert _export(st, p) == RAW and open(p + ".bak", encoding="utf-8").read().splitlines() == RAW
+
+
+def test_only_the_edited_field_changes(tmp_path):
+    st, p = _imported(tmp_path, RAW)
+    m = json.loads(core.edit_text(st.cell(1, st.columns[0])))
+    assert "tool_calls" in m[0]                                       # aggiunto dalla colonna Parquet
+    m[1]["content"] = "nuova"
+    ch = _edit(st, 1, "messages", json.dumps(m))
+    _edit(st, 2, "x", "aggiunto")
+    out = _export(st, p)
+    assert out[0] == RAW[0] and out[1] == RAW[1].replace('"r"', '"nuova"')
+    assert json.loads(out[2]) == {"messages": [], "n": None, "x": "aggiunto"}
+    assert open(p + ".bak", encoding="utf-8").read().splitlines() == RAW
+    ch.revert()
+    assert _export(st, p)[1] == RAW[1]
+    assert open(p + ".bak", encoding="utf-8").read().splitlines() == RAW      # resta la versione iniziale
+
+
+def test_mixed_conversations_are_not_exported_as_text(tmp_path):
+    raw = ['{"messages": [{"role": "user", "content": "q"}]}',
+           '{"messages": [{"role": "user", "content": [{"type": "text", "text": "q"}]}, {"role": "assistant", "content": ""}]}']
+    st, p = _imported(tmp_path, raw)
+    assert core.is_string(st.columns[0].type)
+    _edit(st, 1, "messages", core.edit_text(st.cell(1, st.columns[0])).replace('"content": ""', '"content": "r"'))
+    assert _export(st, p) == [raw[0], raw[1].replace('"content": ""', '"content": "r"')]
+
+
+def test_jsonl_with_changed_columns_and_rows(tmp_path):
+    st, p = _imported(tmp_path, RAW)
+    core.ColumnRename(st, 1, "peso").apply()
+    core.ColumnRemove(st, 2).apply()
+    ids = st.allocate_row_ids(1)
+    core.RowsInsert(st, ids, None).apply()
+    out = _export(st, p)
+    assert '"peso": 1.50' in out[0] and "x" not in json.loads(out[1]) and '"name": null' in out[1]
+    assert json.loads(out[2]) == {"messages": [], "peso": None} and json.loads(out[3]) == {"messages": None, "peso": None}
+
+
+def test_json_array_exports_as_lines(tmp_path):
+    p = tmp_path / "a.json"
+    p.write_text('[{"a": 1}, {"b": "è"}]', encoding="utf-8")
+    table, rep = jsonl.import_new(str(p))
+    st = DataStore.from_table(table)
+    st.source = rep.source
+    assert _export(st, str(tmp_path / "o.jsonl")) == ['{"a": 1}', '{"b": "è"}']

@@ -760,6 +760,7 @@ class DataStore:
         self.original_signature = self.signature()
         self.disk_stamp: Optional[tuple] = None      # file su disco com'era all'apertura o all'ultimo salvataggio
         self.backed_up: set = set()                  # file di cui questa sessione ha gia' creato il .bak
+        self.source = None                           # righe del JSONL importato (jsonl.Source)
         self.read_only: Optional[str] = None         # "Delta", "Iceberg", "Hudi": il file fa parte di una tabella
         self.key_col: Optional[int] = None           # colonna chiave scelta dall'utente
         self.mark_saved()

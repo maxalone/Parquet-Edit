@@ -347,11 +347,26 @@ ES = {
     "Automatica (come il sistema)": "Automático (como el sistema)",
     "Il file è in sola lettura: cambiane i permessi o usa «Salva con nome».":
         "El archivo es de solo lectura: cambia sus permisos o usa «Guardar como».",
-    "Mostra nel &menu delle applicazioni": "Mostrar en el menú de &aplicaciones",
-    "Parquet Edit è nel menu delle applicazioni e apre i file .parquet con un doppio clic.\n\nSe sposti o "
-    "rinomini il file AppImage, togli e rimetti questa voce.":
+    "&Menu delle applicazioni…":
+        "&Menú de aplicaciones…",
+    "Aggiunge Parquet Edit al menu delle applicazioni, oppure lo toglie":
+        "Añade Parquet Edit al menú de aplicaciones o lo quita",
+    "Aggiunta al menu delle applicazioni…":
+        "Añadiendo al menú de aplicaciones…",
+    "Rimozione dal menu delle applicazioni…":
+        "Quitando del menú de aplicaciones…",
+    "Parquet Edit è già nel menu delle applicazioni. Vuoi toglierlo?\n\nIl file AppImage e i tuoi dati "
+        "restano dove sono.":
+        "Parquet Edit ya está en el menú de aplicaciones. ¿Quieres quitarlo?\n\nEl archivo AppImage y tus "
+        "datos se quedan donde están.",
+    "Togli dal menu":
+        "Quitar del menú",
+    "Parquet Edit è nel menu delle applicazioni e apre i file .parquet con un doppio clic.\n\nSe "
+        "sposti o rinomini il file AppImage, aprilo una volta dalla nuova posizione: la voce si aggiorna "
+        "da sola.":
         "Parquet Edit está en el menú de aplicaciones y abre los archivos .parquet con doble clic.\n\nSi "
-        "mueves o cambias de nombre el archivo AppImage, desactiva y vuelve a activar esta opción.",
+        "mueves o cambias de nombre el archivo AppImage, ábrelo una vez desde la nueva ubicación: la "
+        "entrada se actualiza sola.",
     "Voce rimossa dal menu delle applicazioni.": "Se ha quitado del menú de aplicaciones.",
     "La nuova lingua sarà attiva al prossimo avvio.":
         "El nuevo idioma se aplicará la próxima vez que inicies la aplicación.",
@@ -379,6 +394,8 @@ ES = {
     "Importazione di {0}…": "Importando {0}…",
     "Importa {0} righe da {1}": "Importar {0} filas de {1}",
     "Importate {0} righe e {1} colonne da {2}": "Importadas {0} filas y {1} columnas de {2}",
+    ", oppure File → Esporta vista in JSONL per riscrivere il JSONL":
+        ", o Archivo → Exportar vista a JSONL para volver a escribir el JSONL",
     ". Salva (Ctrl+S) per creare il file Parquet": ". Guarda (Ctrl+S) para crear el archivo Parquet",
     "(nessuno)": "(ninguno)",
     "dati.parquet": "datos.parquet",
@@ -710,6 +727,10 @@ ES = {
     "Nessun problema trovato dai controlli.": "Las comprobaciones no han encontrado incidencias.",
     "Nessun controllo eseguito.": "No se ha hecho ninguna comprobación.",
     "Ignorati: {0}.": "Ignoradas: {0}.",
+    "Succede in {0} righe su {1}: forse il file è fatto così apposta. Compare una volta sola; «Ignora» vale per "
+    "tutte.":
+        "Ocurre en {0} filas de {1}: puede que el archivo esté hecho así a propósito. Aparece una sola vez; "
+        "«Ignorar» vale para todas.",
     "Confronto con «{0}».": "Comparado con «{0}».",
     "I dati sono cambiati: premi «Ricontrolla tutto».": "Los datos han cambiado: pulsa «Comprobar todo de nuevo».",
     "Aggiungi sotto": "Añadir debajo",
@@ -736,10 +757,10 @@ ES = {
         "Parquet y JSONL (*.parquet *.parq *.pq *.jsonl *.ndjson *.json);;Todos los archivos (*)",
     "Lettura di {0}…": "Leyendo {0}…",
     "Nessuna colonna contiene conversazioni o embedding.\n\nLe conversazioni hanno messaggi con i campi "
-    "role e content, oppure from e value, in una lista o come testo JSON. Gli embedding sono liste di "
+    "role e content (o text), oppure from e value, in una lista o come testo JSON. Gli embedding sono liste di "
     "almeno 16 numeri con la virgola.":
         "Ninguna columna contiene conversaciones ni embeddings.\n\nLas conversaciones tienen mensajes con "
-        "los campos role y content, o from y value, en una lista o como texto JSON. Los embeddings son "
+        "los campos role y content (o text), o from y value, en una lista o como texto JSON. Los embeddings son "
         "listas de al menos 16 números decimales.",
     "Filtro tolto per mostrare la riga {0}.": "Filtro quitado para mostrar la fila {0}.",
     "Correggi la conversazione · riga {0}": "Corregir la conversación · fila {0}",

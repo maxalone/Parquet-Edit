@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ctypes
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -67,13 +68,53 @@ def _exec_line(path: str) -> str:
 
 
 def _run(*cmd):
+    """Aggiorna gli indici del sistema: se un comando manca o non risponde, la voce c'e' comunque."""
     if shutil.which(cmd[0]):
-        subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60, check=False)
+        try:
+            subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20, check=False)
+        except subprocess.TimeoutExpired:
+            pass
 
 
 def _refresh():
     _run("update-mime-database", os.path.join(data_dir(), "mime"))
     _run("update-desktop-database", os.path.join(data_dir(), "applications"))
+
+
+def _entry() -> str:
+    """Il file .desktop. L'icona ha il percorso completo: con il solo nome, GNOME non trova quelle aggiunte
+    in una cartella che non c'era all'accesso e ne mostra una generica."""
+    icon = _targets()[".png"].replace("\\", "\\\\")
+    with open(os.path.join(os.environ["APPDIR"], APP_ID + ".desktop"), encoding="utf-8") as f:
+        lines = [_exec_line(os.environ["APPIMAGE"]) if x.startswith("Exec=") else "Icon=" + icon if x.startswith("Icon=")
+                 else x for x in f.read().splitlines()]
+    return "\n".join(lines) + "\n"
+
+
+def _exec_target(entry: str) -> str:
+    """L'AppImage avviato da una voce scritta da _exec_line; vuoto se la riga non e' leggibile."""
+    m = re.search(r'^Exec="((?:[^"\\]|\\.)*)"', entry.replace("\\\\", "\\"), re.M)
+    return re.sub(r"\\(.)", r"\1", m.group(1)).replace("%%", "%") if m else ""
+
+
+def _write_entry():
+    path = _targets()[".desktop"]
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        f.write(_entry())
+    os.replace(path + ".tmp", path)
+
+
+def repair():
+    """Riscrive la voce fatta da una versione precedente, se avvia questo AppImage o uno che non c'e' piu'."""
+    if not (available() and installed()):
+        return
+    with open(_targets()[".desktop"], encoding="utf-8") as f:
+        old = f.read()
+    target = _exec_target(old)
+    if old != _entry() and (target == os.environ["APPIMAGE"] or not os.path.exists(target)):
+        os.makedirs(os.path.dirname(_targets()[".png"]), exist_ok=True)
+        shutil.copyfile(os.path.join(os.environ["APPDIR"], APP_ID + ".png"), _targets()[".png"])
+        _write_entry()
 
 
 def install():
@@ -83,10 +124,7 @@ def install():
         os.makedirs(os.path.dirname(p), exist_ok=True)
     shutil.copyfile(os.path.join(src, APP_ID + ".png"), to[".png"])
     shutil.copyfile(os.path.join(src, APP_ID + ".xml"), to[".xml"])
-    with open(os.path.join(src, APP_ID + ".desktop"), encoding="utf-8") as f:
-        lines = [_exec_line(os.environ["APPIMAGE"]) if x.startswith("Exec=") else x for x in f.read().splitlines()]
-    with open(to[".desktop"], "w", encoding="utf-8") as f:
-        f.write("\n".join(lines) + "\n")
+    _write_entry()
     _refresh()
     _run("xdg-mime", "default", APP_ID + ".desktop", PARQUET_MIME)
 

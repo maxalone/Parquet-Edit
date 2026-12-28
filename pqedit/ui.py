@@ -43,7 +43,7 @@ CSV_EXT = (".csv", ".tsv", ".txt", ".tab")
 AUTOSAVE_MS = 30_000
 
 APP_NAME = "Parquet Edit"
-APP_VERSION = "1.5.0"
+APP_VERSION = "1.5.1"
 APP_AUTHOR = "Massimo Camplone"
 APP_SITE = "https://tangram.page"
 PAGE = 256
@@ -1387,9 +1387,9 @@ class MainWindow(QMainWindow):
         self.a_shortcuts = self._act(tr("&Scorciatoie da tastiera"), self.show_shortcuts, "F1")
         self.a_about = self._act(tr("&Informazioni su ") + APP_NAME, self.about)
         self.a_updates = self._act(tr("Verifica &aggiornamenti…"), self.check_updates)
-        self.a_desktop = self._act(tr("Mostra nel &menu delle applicazioni"), self.toggle_desktop, checkable=True)
+        self.a_desktop = self._act(tr("&Menu delle applicazioni…"), self.desktop_entry, None,
+                                   tr("Aggiunge Parquet Edit al menu delle applicazioni, oppure lo toglie"))
         self.a_desktop.setVisible(desktop.available())
-        self.a_desktop.setChecked(desktop.installed())
 
         self.codec_group = QActionGroup(self)
         self.codec_actions = {}
@@ -1808,6 +1808,8 @@ class MainWindow(QMainWindow):
     def _import_done(self, msg: str, append: bool, notes: list):
         if not append:
             msg += tr(". Salva (Ctrl+S) per creare il file Parquet")
+            if self.store.source:
+                msg += tr(", oppure File → Esporta vista in JSONL per riscrivere il JSONL")
         if notes:
             QMessageBox.information(self, APP_NAME, msg + ".\n\n" + "\n".join(notes))
         else:
@@ -1865,6 +1867,7 @@ class MainWindow(QMainWindow):
                 return
         else:
             self._new_from_table(data, path)
+            self.store.source = report.source
         cols = len(data) if append else data.num_columns
         self._import_done(tr("Importate {0} righe e {1} colonne da {2}", fmt_int(report.rows), cols, name),
                           append, report.notes())
@@ -1872,14 +1875,15 @@ class MainWindow(QMainWindow):
     def export_jsonl(self):
         if self.store is None:
             return
-        base = os.path.splitext(self.path)[0] + ".jsonl" if self.path else tr("dati.jsonl")
+        known = self.path or self.suggested_path
+        base = os.path.splitext(known)[0] + ".jsonl" if known else tr("dati.jsonl")
         path, _ = QFileDialog.getSaveFileName(self, tr("Esporta vista in JSONL"), base, "JSONL (*.jsonl)")
         if not path:
             return
         if not os.path.splitext(path)[1]:
             path += ".jsonl"
-        store = self.store
-        ok, rep = self.run_task(tr("Esportazione JSONL…"), lambda p: jsonl.export(store, path, p))
+        store, backup = self.store, self.a_backup.isChecked()
+        ok, rep = self.run_task(tr("Esportazione JSONL…"), lambda p: jsonl.export(store, path, p, store.source, backup))
         if ok:
             msg = tr("Esportate {0} righe in {1}", fmt_int(rep.rows), os.path.basename(path))
             if rep.not_finite:
@@ -2005,7 +2009,7 @@ class MainWindow(QMainWindow):
         if ok and not res[0].keys:
             QMessageBox.information(self, APP_NAME, tr(
                 "Nessuna colonna contiene conversazioni o embedding.\n\nLe conversazioni hanno messaggi con i campi role e "
-                "content, oppure from e value, in una lista o come testo JSON. Gli embedding sono liste di almeno 16 "
+                "content (o text), oppure from e value, in una lista o come testo JSON. Gli embedding sono liste di almeno 16 "
                 "numeri con la virgola."))
         elif ok:
             self._mark = None
@@ -2059,13 +2063,16 @@ class MainWindow(QMainWindow):
             value = json.loads(text or "null")
         except (ValueError, RecursionError):
             value = None
+        empty = issue.code == "empty_chat" and value in (None, []) and col.key in self.issues.checker.chats
+        if empty:
+            value = chatcheck.starter(st, col)      # niente da correggere: si scrive la conversazione
         if not (isinstance(value, list) and value and all(isinstance(m, dict) for m in value)):
             self.edit_in_dialog(idx, issue)     # non e' una conversazione: resta la modifica come testo
         else:
             dlg = ConversationDialog(self, tr("Correggi la conversazione · riga {0}", fmt_int(idx.row() + 1)), value, text,
                                      issue.message or 0, issue.find,
                                      lambda t: core.parse_value(t, col.type, col.nullable), issue.detail, issue, col.name)
-            if dlg.exec() != QDialog.DialogCode.Accepted or dlg.result_arr is None or dlg.msgs == value:
+            if dlg.exec() != QDialog.DialogCode.Accepted or dlg.result_arr is None or (dlg.msgs == value and not empty):
                 return
             if not self.model.push(core.CellsChange(st, [(issue.row_id, col.key, dlg.result_arr)]),
                                    tr("Modifica «{0}»", col.name)):
@@ -2903,20 +2910,19 @@ class MainWindow(QMainWindow):
                    "grigio corsivo. ● sull'intestazione: colonna modificata.</p>"))
         QMessageBox.information(self, tr("Scorciatoie da tastiera"), txt)
 
-    def toggle_desktop(self, on: bool):
-        """Solo AppImage: voce di menu e doppio clic sui .parquet."""
-        try:
-            desktop.install() if on else desktop.uninstall()
-        except OSError as e:
-            self.a_desktop.setChecked(desktop.installed())
-            QMessageBox.warning(self, APP_NAME, str(e))
-            return
-        if on:
-            QMessageBox.information(self, APP_NAME, tr(
-                "Parquet Edit è nel menu delle applicazioni e apre i file .parquet con un doppio clic.\n\n"
-                "Se sposti o rinomini il file AppImage, togli e rimetti questa voce."))
-        else:
-            self.status(tr("Voce rimossa dal menu delle applicazioni."))
+    def desktop_entry(self):
+        """Solo AppImage: voce di menu e doppio clic sui .parquet. Ogni clic ha una risposta visibile."""
+        if not desktop.installed():
+            ok, _ = self.run_task(tr("Aggiunta al menu delle applicazioni…"), lambda p: desktop.install())
+            if ok:
+                QMessageBox.information(self, APP_NAME, tr(
+                    "Parquet Edit è nel menu delle applicazioni e apre i file .parquet con un doppio clic.\n\n"
+                    "Se sposti o rinomini il file AppImage, aprilo una volta dalla nuova posizione: la voce si aggiorna da sola."))
+        elif self._ask(tr("Parquet Edit è già nel menu delle applicazioni. Vuoi toglierlo?\n\nIl file AppImage e i tuoi "
+                          "dati restano dove sono."), [tr("Togli dal menu")]) == 0:
+            ok, _ = self.run_task(tr("Rimozione dal menu delle applicazioni…"), lambda p: desktop.uninstall())
+            if ok:
+                QMessageBox.information(self, APP_NAME, tr("Voce rimossa dal menu delle applicazioni."))
 
     def check_updates(self):
         url = desktop.updates_url()
@@ -3040,6 +3046,10 @@ def main(argv=None):
     if qt_tr:
         app.installTranslator(qt_tr)
     sys.excepthook = _excepthook
+    try:
+        desktop.repair()
+    except OSError:
+        pass
     win = MainWindow()
     win.show()
 
