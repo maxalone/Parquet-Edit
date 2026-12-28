@@ -1,0 +1,9 @@
+---
+# ansible-playbook -i INVENTARIO install-parquet-edit.yml -e nodi=GRUPPO
+# GRUPPO: i nodi su cui gira code-server (di solito i nodi di calcolo, non il portale).
+- name: Parquet Edit dataset checks for code-server
+  hosts: "{{ nodi }}"
+  become: true
+  gather_facts: false
+  roles:
+    - parquet_edit_checks

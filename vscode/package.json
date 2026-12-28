@@ -1,0 +1,142 @@
+{
+  "name": "chat-dataset-checks",
+  "displayName": "%name%",
+  "description": "%description%",
+  "version": "0.3.0",
+  "publisher": "Tangrampage",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "Massimo Camplone",
+    "url": "https://tangram.page"
+  },
+  "preview": true,
+  "icon": "media/icon.png",
+  "homepage": "https://parquetedit.tangram.page",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/maxalone/Parquet-Edit.git"
+  },
+  "bugs": {
+    "url": "https://github.com/maxalone/Parquet-Edit/issues"
+  },
+  "keywords": [
+    "dataset",
+    "jsonl",
+    "parquet",
+    "fine-tuning",
+    "llm",
+    "chat",
+    "embeddings",
+    "sharegpt",
+    "pii",
+    "code-server"
+  ],
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Data Science",
+    "Machine Learning"
+  ],
+  "main": "./extension.js",
+  "extensionKind": [
+    "workspace"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "%trust%"
+    },
+    "virtualWorkspaces": false
+  },
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "customEditors": [
+      {
+        "viewType": "datasetChecks.parquet",
+        "displayName": "%editor%",
+        "priority": "default",
+        "selector": [
+          {
+            "filenamePattern": "*.parquet"
+          },
+          {
+            "filenamePattern": "*.pq"
+          }
+        ]
+      },
+      {
+        "viewType": "datasetChecks.jsonl",
+        "displayName": "%editor%",
+        "priority": "option",
+        "selector": [
+          {
+            "filenamePattern": "*.jsonl"
+          },
+          {
+            "filenamePattern": "*.ndjson"
+          }
+        ]
+      }
+    ],
+    "commands": [
+      {
+        "command": "datasetChecks.check",
+        "title": "%check%",
+        "icon": "$(checklist)"
+      },
+      {
+        "command": "datasetChecks.python",
+        "title": "%python%",
+        "category": "%category%"
+      }
+    ],
+    "menus": {
+      "explorer/context": [
+        {
+          "command": "datasetChecks.check",
+          "group": "navigation@50",
+          "when": "resourceExtname =~ /^\\.(parquet|pq|jsonl|ndjson)$/i"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "datasetChecks.check",
+          "group": "navigation",
+          "when": "resourceExtname =~ /^\\.(jsonl|ndjson)$/i && activeEditor == workbench.editors.files.textFileEditor"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "datasetChecks.check",
+          "when": "resourceExtname =~ /^\\.(parquet|pq|jsonl|ndjson)$/i"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "%name%",
+      "properties": {
+        "datasetChecks.pythonPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "%set.python%"
+        },
+        "datasetChecks.language": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "it",
+            "en",
+            "es",
+            "ru"
+          ],
+          "default": "auto",
+          "description": "%set.language%"
+        }
+      }
+    }
+  }
+}

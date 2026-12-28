@@ -1,0 +1,46 @@
+---
+- name: Create a temporary folder
+  ansible.builtin.tempfile:
+    state: directory
+    suffix: parquet-edit
+  register: parquet_edit_checks_tmp
+  changed_when: false
+  check_mode: false
+
+- name: Install Parquet Edit dataset checks
+  block:
+    - name: Copy the extension and its installer
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "{{ parquet_edit_checks_tmp.path }}/"
+        mode: "0755"
+      loop:
+        - install.sh
+        - parquet-edit-checks.vsix
+      changed_when: false
+
+    - name: Copy the Python packages for nodes without Internet access
+      ansible.builtin.copy:
+        src: "{{ parquet_edit_checks_wheels }}/"
+        dest: "{{ parquet_edit_checks_tmp.path }}/wheels/"
+        mode: "0644"
+      when: parquet_edit_checks_wheels | length > 0 and parquet_edit_checks_state == 'present'
+      changed_when: false
+
+    - name: Run the installer
+      ansible.builtin.command:
+        argv: "{{ ['bash', parquet_edit_checks_tmp.path ~ '/install.sh', '--prefix', parquet_edit_checks_prefix]
+          + (['--code-server', parquet_edit_checks_code_server] if parquet_edit_checks_code_server | length > 0 else [])
+          + (['--python', parquet_edit_checks_base_python] if parquet_edit_checks_base_python | length > 0 else [])
+          + (['--use-python', parquet_edit_checks_use_python] if parquet_edit_checks_use_python | length > 0 else [])
+          + (['--wheels', parquet_edit_checks_tmp.path ~ '/wheels'] if parquet_edit_checks_wheels | length > 0 else [])
+          + (['--uninstall'] if parquet_edit_checks_state == 'absent' else []) }}"
+      register: parquet_edit_checks_run
+      changed_when: "'CHANGED' in parquet_edit_checks_run.stdout_lines"
+  always:
+    - name: Remove the temporary folder
+      ansible.builtin.file:
+        path: "{{ parquet_edit_checks_tmp.path }}"
+        state: absent
+      changed_when: false
+      check_mode: false

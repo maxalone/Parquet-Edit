@@ -1,0 +1,8 @@
+# copiati da build.py: l'originale e' nella cartella principale
+engine/pqedit/
+/LICENSE
+/NOTICE
+parquet-edit-checks.vsix
+node_modules/
+out/
+*.vsix

@@ -48,6 +48,8 @@ Il controllo di conversazioni ed embedding si può usare anche dentro VS Code, s
 
 ![Il menu del tasto destro su un file JSONL](docs/vscode/menu-it.png)
 
+**Per chi sviluppa:** i sorgenti sono in `vscode/`. I controlli sono gli stessi dell'app e si modificano solo in `pqedit/`: `python vscode/build.py` li copia nel plugin, `python -m pytest vscode/tests` lo prova. Un tag `plugin-vscode-X.Y.Z` avvia la pubblicazione nei due cataloghi, che aspetta un'approvazione su GitHub.
+
 ### Creare l'eseguibile Windows
 
 Serve Python 3.10 o successivo (`winget install Python.Python.3.12`). Dalla cartella del progetto:
@@ -318,6 +320,8 @@ The conversation and embedding checks also work inside VS Code, without installi
 - Tested on Linux, in code-server. Not yet tested on Windows and macOS.
 
 ![The right-click menu on a JSONL file](docs/vscode/menu-en.png)
+
+**For developers:** the source is in `vscode/`. The checks are the same as in the app and are edited only in `pqedit/`: `python vscode/build.py` copies them into the extension, `python -m pytest vscode/tests` tests it. A `plugin-vscode-X.Y.Z` tag starts publishing to both catalogs, which waits for an approval on GitHub.
 
 ### Build the Windows executable
 

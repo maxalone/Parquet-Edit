@@ -1,0 +1,4 @@
+{"id": 1, "messages": [{"role": "user", "content": "Domanda JSONL 1"}, {"role": "assistant", "content": "Risposta 1"}], "voto": 5}
+{"id": 2, "messages": [{"role": "user", "content": "Domanda JSONL 2"}, {"role": "assistant", "content": "Risposta 2"}], "voto": "ottimo"}
+{"id": 3, "messages": [{"role": "user", "content": "Domanda JSONL 3"}, {"role": "assistant", "content": "Risposta 3"}], "voto": 4}
+{"id": 4, "messages": [

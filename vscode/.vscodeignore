@@ -1,0 +1,9 @@
+tests/**
+build.py
+**/__pycache__/**
+.pytest_cache/**
+.gitignore
+ansible/**
+tools/**
+out/**
+node_modules/**

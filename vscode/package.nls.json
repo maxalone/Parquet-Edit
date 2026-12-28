@@ -1,0 +1,11 @@
+{
+  "name": "Parquet Edit: dataset checks",
+  "description": "Find and fix problems in LLM chat datasets and embeddings (Parquet, JSONL): roles, empty messages, tool calls, keys, personal data, duplicates. Works on remote servers.",
+  "trust": "Files are opened only in trusted folders, because the extension starts Python and writes files.",
+  "editor": "Dataset checks (Parquet Edit)",
+  "check": "Check dataset (Parquet Edit)",
+  "python": "Choose Python",
+  "set.python": "Path of a Python with PyArrow and NumPy on the server, e.g. `/home/me/venv/bin/python`. If empty: the one set up by the administrator, the one selected in the Python extension, `~/venvs/parquet-edit`, `python3` and `python`, then the virtual and conda environments in your home folder.",
+  "set.language": "Language of the panel.",
+  "category": "Dataset checks"
+}

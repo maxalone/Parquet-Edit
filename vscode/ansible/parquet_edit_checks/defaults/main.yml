@@ -1,0 +1,13 @@
+---
+# Cartella di code-server, quella che contiene lib/vscode. Vuota: cerca nel PATH, in /usr/lib/code-server e in /opt/code-server.
+parquet_edit_checks_code_server: ""
+# Dove creare l'ambiente Python con PyArrow e NumPy. Deve essere leggibile dagli utenti sui nodi dove gira code-server.
+parquet_edit_checks_prefix: /opt/parquet-edit
+# Python 3.9+ da cui creare l'ambiente. Vuoto: il primo adatto.
+parquet_edit_checks_base_python: ""
+# Un Python che ha gia' PyArrow e NumPy: se indicato, non viene creato nessun ambiente.
+parquet_edit_checks_use_python: ""
+# Per nodi senza Internet: cartella sul computer da cui parte Ansible con i pacchetti gia' scaricati (vedi README).
+parquet_edit_checks_wheels: ""
+# present oppure absent
+parquet_edit_checks_state: present

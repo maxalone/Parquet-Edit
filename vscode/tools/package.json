@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "description": "Programmi che impacchettano e pubblicano il plugin, a versione fissa",
+  "devDependencies": {
+    "@vscode/vsce": "4.1.1",
+    "ovsx": "1.5.0"
+  }
+}

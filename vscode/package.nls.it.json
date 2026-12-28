@@ -1,0 +1,11 @@
+{
+  "name": "Parquet Edit: controllo dataset",
+  "description": "Trova e corregge i problemi nei dataset di conversazioni e negli embedding (Parquet, JSONL): ruoli, messaggi vuoti, strumenti, chiavi, dati personali, doppioni. Funziona anche sui server remoti.",
+  "trust": "I file si aprono solo nelle cartelle attendibili, perché l'estensione avvia Python e scrive file.",
+  "editor": "Controllo dataset (Parquet Edit)",
+  "check": "Controlla dataset (Parquet Edit)",
+  "python": "Scegli Python",
+  "set.python": "Percorso di un Python con PyArrow e NumPy sul server, per esempio `/home/io/venv/bin/python`. Se vuoto: quello preparato dall'amministratore, quello scelto nell'estensione Python, `~/venvs/parquet-edit`, `python3` e `python`, poi gli ambienti virtuali e conda della cartella personale.",
+  "set.language": "Lingua del pannello.",
+  "category": "Controllo dataset"
+}
