@@ -30,7 +30,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QGridLayout, QRa
                                QTextBrowser, QToolBar, QToolButton, QToolTip, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from . import chatcheck, core, csvimport, desktop, i18n, icons, jsonl
+from . import audit, chatcheck, core, csvimport, desktop, guide, i18n, icons, jsonl, safety
 from .chatui import ConversationDialog, GuideDialog, HelpBox, IssuesPanel, LineDialog, NoticeBar, compare_tip, exact_text, json_text, load_text
 from .core import Filter, FILTER_OPS
 from .extras import QualityDialog, ReadingPanel
@@ -43,7 +43,7 @@ CSV_EXT = (".csv", ".tsv", ".txt", ".tab")
 AUTOSAVE_MS = 30_000
 
 APP_NAME = "Parquet Edit"
-APP_VERSION = "1.6.0"
+APP_VERSION = "1.7.0"
 APP_AUTHOR = "Massimo Camplone"
 APP_SITE = "https://tangram.page"
 PAGE = 256
@@ -518,6 +518,26 @@ class CellDialog(QDialog):
                 text = json_text(json.loads(text))
             except ValueError:
                 pass
+        plan = guide.propose_text(text, core.is_nested(col.type), issue.code, issue.find) if issue is not None and text else None
+        before = text
+        if plan:
+            text = json_text(json.loads(plan[1])) if core.is_nested(col.type) else plan[1]
+            row = QHBoxLayout()
+            note = QLabel(f"<b>{html.escape(plan[0])}</b>: " + html.escape(
+                tr("la correzione è già qui sotto. Controllala e premi OK. Con Annulla non cambia niente.")))
+            note.setWordWrap(True)
+            row.addWidget(note, 1)
+            b = QPushButton(tr("Togli la correzione proposta"))
+            b.setAutoDefault(False)
+
+            def drop():
+                self.shown = before
+                load_text(self.edit, before)
+                note.hide()
+                b.hide()
+            b.clicked.connect(drop)
+            row.addWidget(b)
+            lay.addLayout(row)
         self.shown = text
         load_text(self.edit, text)
         self.edit.setPlaceholderText("NULL" if text is None else "")
@@ -1271,9 +1291,6 @@ class MainWindow(QMainWindow):
         self.issues.goTo.connect(self.goto_issue)
         self.issues.fix.connect(self.fix_issue)
         self.issues.deleteRow.connect(self.delete_issue_row)
-        self.issues.checkRequested.connect(lambda: self.check_chats())
-        self.issues.compareRequested.connect(self.compare_chats)
-        self.issues.guideRequested.connect(self.show_guide)
         self.model.changed.connect(self.issues.on_change)
         self.model.modelReset.connect(lambda: self.issues.checker and self.issues.refresh())
         self._autosave = QTimer(self)
@@ -1330,13 +1347,14 @@ class MainWindow(QMainWindow):
                                         tr("Esporta le righe visibili, un oggetto JSON per riga"))
         self.a_quality = self._act(tr("Controllo del &dataset…"), self.show_quality, "Ctrl+Shift+D",
                                    tr("Righe duplicate, valori vuoti, lunghezze"))
-        self.a_chats = self._act(tr("Controllo di con&versazioni ed embedding…"), lambda: self.check_chats(), "Ctrl+Shift+K",
-                                 tr("Ruoli, messaggi vuoti, risposte mancanti, chiavi, dati personali, embedding anomali"))
+        self.a_audit = self._act(tr("Controlla &tutto"), lambda: self.check_chats(), "Ctrl+Shift+K",
+                                 tr("Tutti i controlli insieme: chiavi, dati personali, righe duplicate, conversazioni, embedding"))
+        self.a_report = self._act(tr("Crea re&port…"), self.create_report, None,
+                                  tr("Che cosa è stato trovato, corretto e cambiato, in un file da condividere: senza i dati trovati"))
         self.a_compare = self._act(tr("Cerca doppioni in un altro file…"), self.compare_chats, None, compare_tip())
-        self.a_recheck = self._act(tr("Ricontrolla tutto"), lambda: self.check_chats())
         self.a_fix = self._act(tr("Correggi…"), self.issues.b_fix.click)
-        self.a_ignore = self._act(tr("Ignora"), self.issues.b_ignore.click)
-        self.a_del_issue = self._act(tr("Elimina la riga"), self.issues.b_delete.click)
+        self.a_ignore = self._act(tr("Ignora"), self.issues.ignore)
+        self.a_del_issue = self._act(tr("Elimina la riga"), lambda: self.issues._emit(self.issues.deleteRow))
         self.a_next_issue = self._act(tr("Problema successivo"), lambda: self.issues.step(1), "F8")
         self.a_prev_issue = self._act(tr("Problema precedente"), lambda: self.issues.step(-1), "Shift+F8")
         self.a_issues = self.issues.toggleViewAction()
@@ -1473,9 +1491,8 @@ class MainWindow(QMainWindow):
                 self.a_move_left, self.a_move_right, self.a_del_col, None, self.a_key_col, self.a_prof_col,
                 self.a_autosize]),
             ("checks", tr("C&ontrolli"), [
-                self.a_chats, self.a_quality, None, self.a_fix, self.a_ignore, self.a_del_issue, self.a_prev_issue,
-                self.a_next_issue, None, self.a_compare, self.a_recheck, self.a_issues, self.a_offer, None,
-                self.a_guide]),
+                self.a_audit, self.a_report, None, self.a_fix, self.a_ignore, self.a_del_issue, self.a_prev_issue,
+                self.a_next_issue, None, self.a_quality, self.a_compare, None, self.a_issues, self.a_offer, self.a_guide]),
             ("view", tr("&Vista"), [
                 self.a_panel, None, self.a_sort_asc, self.a_sort_desc, self.a_sort_none, None,
                 self.a_focus_filter, self.a_filter_col, self.a_filter_value, self.a_filter_not, self.a_case,
@@ -1526,7 +1543,7 @@ class MainWindow(QMainWindow):
         compare = why["compare"] if self.issues.checker else ""
         for a, reason in ((self.a_fix, why["fix"]), (self.a_ignore, why["ignore"]), (self.a_del_issue, why["delete"]),
                           (self.a_next_issue, why["step"]), (self.a_prev_issue, why["step"]),
-                          (self.a_recheck, why["check"]), (self.a_compare, compare),
+                          (self.a_report, self._why_no_report()), (self.a_compare, compare),
                           (self.a_edit_copy, "" if has and st.read_only else tr("Serve solo per i file in sola lettura."))):
             if not has:
                 reason = tr("Prima apri un file.")
@@ -1544,7 +1561,7 @@ class MainWindow(QMainWindow):
 
     def set_enabled_state(self):
         has = self.model.store is not None
-        for a in (self.a_save, self.a_save_as, self.a_export, self.a_export_jsonl, self.a_quality, self.a_chats,
+        for a in (self.a_save, self.a_save_as, self.a_export, self.a_export_jsonl, self.a_quality, self.a_audit,
                   self.a_info, self.a_copy, self.a_copy_h,
                   self.a_paste, self.a_null, self.a_edit_dlg, self.a_find, self.a_find_next, self.a_find_prev,
                   self.a_goto, self.a_ins_below, self.a_ins_above, self.a_dup, self.a_del_rows,
@@ -1736,6 +1753,7 @@ class MainWindow(QMainWindow):
                                   lambda p: core.DataStore.load(path, p))
         if ok:
             self.set_store(store, path)
+            self.origin = audit.Origin.of(store)
             if self._restore_key():
                 return
             self.status(tr("Aperto: {0} righe, {1} colonne, {2}", fmt_int(info.num_rows), info.num_columns, fmt_bytes(info.file_size)))
@@ -1752,6 +1770,7 @@ class MainWindow(QMainWindow):
         self._widths = {}
         self._saved_pos = None
         self._mark = None
+        self.origin = None              # il file com'era all'apertura, per dimostrare nel report che cosa e' cambiato
         self.issues.clear()
         self.issues.hide()
         self._loading = True
@@ -1903,6 +1922,7 @@ class MainWindow(QMainWindow):
             return
         store, report = res
         self.set_store(store, store.file)
+        self.origin = audit.Origin.of(store) if store.file else None
         if store.file is None:              # array JSON: si salva come JSONL o Parquet
             self.settings.setValue("last_dir", os.path.dirname(path))
             self.suggested_path = os.path.splitext(path)[0] + ".jsonl"
@@ -2046,22 +2066,61 @@ class MainWindow(QMainWindow):
         if reference is None and self.issues.checker:       # "Ricontrolla" mantiene il file di confronto
             reference = self.issues.checker.reference
 
-        def work(p):
-            checker = chatcheck.Checker(st, reference)
-            return checker, checker.run(progress=p)
-        ok, res = self.run_task(tr("Controllo di conversazioni ed embedding…"), work)
-        if ok and not res[0].keys and not res[1]:
-            QMessageBox.information(self, APP_NAME, tr(
-                "Nessuna colonna contiene conversazioni o embedding.\n\nLe conversazioni hanno messaggi con i campi role e "
-                "content (o text), oppure from e value, in una lista o come testo JSON. Gli embedding sono liste di almeno 16 "
-                "numeri con la virgola."))
-        elif ok:
+        ok, res = self.run_task(tr("Controllo del file…"), lambda p: self._audit(st, reference, p))
+        if ok:
             self._mark = None
             self.notice.hide()
             self.issues.set_result(*res)
             self.ribbon.show_tab("checks")          # i pulsanti che servono adesso
             self.issues.show()
             self.issues.raise_()
+
+    @staticmethod
+    def _audit(st, reference, progress) -> tuple:
+        checker = chatcheck.Checker(st, reference)
+        found = checker.run(progress=lambda i, n: progress(i * 3, n * 4))
+        return checker, found, audit.table(st, checker.chats, lambda i, n: progress(3 * n + i, n * 4))
+
+    # ---------------------------------------------------------- report
+    def _why_no_report(self) -> str:
+        if self.issues.checker is None:
+            return tr("Prima premi «{0}».", icons.name("audit"))
+        if not self.path or self.force_dirty or not self.undo.isClean():
+            return tr("Prima salva il file: il report descrive il file salvato.")
+        return ""
+
+    def create_report(self):
+        if self.store is None or self._why_no_report():
+            return
+        base = os.path.splitext(self.path)[0] + "-report.html"
+        path, kind = QFileDialog.getSaveFileName(self, tr("Crea report"), base, tr("Pagina da leggere (*.html);;Dati per i programmi (*.json)"))
+        if not path:
+            return
+        if not path.lower().endswith((".html", ".htm", ".json")):
+            path += ".json" if ".json" in kind else ".html"
+        if safety.same_path(path, self.path):
+            return
+        st, checker = self.store, self.issues.checker
+        if st.changed_on_disk():
+            self.show_error(tr("Il file è cambiato dopo il salvataggio: salvalo di nuovo e rifai il report."))
+            return
+        ok, res = self.run_task(tr("Controllo del file…"), lambda p: self._audit(st, checker.reference, p))
+        if not ok:
+            return
+        self.issues.set_result(*res, keep=True)         # il report parla del file com'e' adesso, non dell'ultimo controllo
+        outcomes, skipped = self.issues.outcomes(), self.issues.skipped()
+        ok, data = self.run_task(tr("Confronto con il file di partenza…"), lambda p: audit.store_report(
+            st, self.path, self.origin, outcomes, skipped, res[2], f"Parquet Edit {APP_VERSION}", p))
+        if not ok:
+            return
+        try:
+            audit.write(path, data)
+        except OSError as e:
+            self.show_error(tr("Impossibile scrivere «{0}».\n\n{1}", os.path.basename(path), e))
+            return
+        self.status(tr("Report creato: {0}", os.path.basename(path)), ms=10000)
+        if path.lower().endswith((".html", ".htm")):
+            QDesktopServices.openUrl(QUrl.fromLocalFile(path))
 
     def compare_chats(self):
         start = self.settings.value("last_dir", os.path.expanduser("~"))
@@ -2098,6 +2157,8 @@ class MainWindow(QMainWindow):
 
     def fix_issue(self, issue):
         """Apre la correzione; a problema risolto passa a quello che ne prende il posto nell'elenco."""
+        if issue.kind == "duplicate":
+            return
         if issue.col_key == jsonl.LINE:
             if not self.store.read_only:
                 self.goto_issue(issue)
@@ -2350,6 +2411,7 @@ class MainWindow(QMainWindow):
         self.undo.setClean()
         self.force_dirty = False
         self.suggested_path = None
+        self.sync_actions()             # il report si puo' fare solo a file salvato
         self.model.headerDataChanged.emit(Qt.Orientation.Horizontal, 0, max(0, self.model.columnCount() - 1))
         self.model.headerDataChanged.emit(Qt.Orientation.Vertical, 0, max(0, self.model.rowCount() - 1))
         self.view.viewport().update()
@@ -3014,7 +3076,7 @@ class MainWindow(QMainWindow):
                 ("Ctrl+G", tr("Vai alla riga")),
                 ("F7", tr("Pannello di lettura: cella o riga intera")),
                 ("Ctrl+Shift+D", tr("Controllo del dataset: duplicati, vuoti, lunghezze")),
-                ("Ctrl+Shift+K", tr("Controllo di conversazioni ed embedding: elenco dei problemi")),
+                ("Ctrl+Shift+K", tr("Controlla tutto: elenco dei problemi")),
                 ("F8 / Shift+F8", tr("Problema successivo / precedente")),
                 ("Ctrl+P", tr("Profilo della colonna")),
                 ("Ctrl+I", tr("Informazioni sul file (schema, compressione, metadati)")),

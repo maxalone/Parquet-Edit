@@ -163,12 +163,12 @@ def test_column_and_filter_buttons(win, tmp_path):
 
 
 def test_issue_buttons(win, tmp_path):
-    acts = (win.a_fix, win.a_ignore, win.a_del_issue, win.a_next_issue, win.a_compare, win.a_recheck)
+    acts = (win.a_fix, win.a_ignore, win.a_del_issue, win.a_next_issue, win.a_compare, win.a_audit)
     assert not any(a.isEnabled() for a in acts) and "apri un file" in win.a_fix.toolTip()
     load(win, tmp_path)
-    assert not win.a_fix.isEnabled() and "«Conversazioni ed embedding»" in win.a_fix.toolTip()
+    assert not win.a_fix.isEnabled() and "«Controlla tutto»" in win.a_fix.toolTip()
     assert win.a_compare.isEnabled()
-    win.a_chats.trigger()
+    win.a_audit.trigger()
     settle()
     assert win.ribbon.current == "checks" and win.ribbon.pages["checks"].isVisible()
     assert all(a.isEnabled() for a in acts) and win.issues.b_fix.isEnabled()      # il primo problema e' gia' scelto
@@ -187,7 +187,7 @@ def test_issue_buttons(win, tmp_path):
 def test_read_only(win, tmp_path):
     load(win, tmp_path, folder="tabella")
     assert win.store.read_only and win.a_edit_copy.isEnabled()
-    win.a_chats.trigger()
+    win.a_audit.trigger()
     assert not win.a_fix.isEnabled() and "sola lettura" in win.a_fix.toolTip()
     assert win.a_ignore.isEnabled() and win.a_next_issue.isEnabled()
     win.a_edit_copy.trigger()

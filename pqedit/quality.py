@@ -9,7 +9,7 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 
-from .core import DataStore, is_list_like, is_nested, is_string, is_vector_type, storage, string_array
+from .core import DataStore, format_array, is_list_like, is_nested, is_string, is_vector_type, storage
 
 
 @dataclass
@@ -38,11 +38,20 @@ def row_codes(vals: pa.Array) -> np.ndarray:
     if is_vector_type(vals.type):
         vals = _hash_vectors(vals)
     elif is_nested(storage(vals.type)):
-        vals = string_array(vals)
+        vals = _hash_nested(vals)
     elif isinstance(vals.type, pa.ExtensionType):
         vals = vals.storage
     enc = pc.dictionary_encode(vals)
     return enc.indices.cast(pa.int64()).fill_null(-1).to_numpy(zero_copy_only=False) + 1
+
+
+def _hash_nested(vals: pa.Array, batch: int = 10_000) -> pa.Array:
+    """Un'impronta per valore, a pezzi: i testi di una colonna di conversazioni occuperebbero quanto il file."""
+    out = []
+    for a in range(0, len(vals), batch):
+        out += [None if x is None else hashlib.blake2b(x.encode("utf-8", "surrogatepass"), digest_size=16).digest()
+                for x in format_array(vals.slice(a, batch))]
+    return pa.array(out, pa.binary())
 
 
 def _hash_vectors(vals: pa.Array) -> pa.Array:
@@ -57,8 +66,9 @@ def _hash_vectors(vals: pa.Array) -> pa.Array:
 
 
 def analyze(store: DataStore, keys: Optional[list] = None,
-            progress: Optional[Callable[[int, int], None]] = None) -> Report:
-    """keys: colonne che definiscono una riga duplicata (tutte se None)."""
+            progress: Optional[Callable[[int, int], None]] = None,
+            skip: Optional[Callable[[ColumnReport, int], bool]] = None) -> Report:
+    """keys: colonne che definiscono una riga duplicata (tutte se None). skip(colonna, righe): vera se non va confrontata."""
     ids = store.valid_rows()
     rep = Report(rows=len(ids))
     combined = np.zeros(len(ids), dtype=np.int64)
@@ -82,7 +92,7 @@ def analyze(store: DataStore, keys: Optional[list] = None,
             lengths = tuple(int(x) for x in (n.min(), np.median(n), np.percentile(n, 95), n.max())) if len(n) else None
         rep.columns.append(ColumnReport(col.key, col.name, nulls, int(missing.sum()) - nulls,
                                         len(np.unique(codes[codes > 0])), lengths, ids[missing]))
-        if keys is None or col.key in keys:
+        if (keys is None or col.key in keys) and not (skip and skip(rep.columns[-1], len(ids))):
             _, combined = np.unique(combined * (int(codes.max(initial=0)) + 1) + codes, return_inverse=True)
         if progress:
             progress(i + 1, len(store.columns))

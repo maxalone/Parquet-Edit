@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0
+
+- One “Check everything” with a list of all the checks: issues found, fixed, deleted, ignored and left.
+- Keys and personal data are searched in every text column, not only in conversations. Duplicate rows are listed among the issues.
+- “Create report”: an HTML page or a JSON file you can share, with what was found and what changed in the file. It never contains the values found.
+- Reads tool calls written in the text inside `<tool_call>` and reports the ones that are not valid JSON. Python decorators and system services are no longer taken for emails.
+- Un solo «Controlla tutto» con l'elenco di tutti i controlli: problemi trovati, corretti, eliminati, ignorati e rimasti.
+- Chiavi e dati personali si cercano in tutte le colonne di testo, non solo nelle conversazioni. Le righe duplicate compaiono tra i problemi.
+- «Crea report»: una pagina HTML o un file JSON da condividere, con ciò che è stato trovato e ciò che è cambiato nel file. Non contiene mai i valori trovati.
+- Legge le chiamate a strumenti scritte nel testo dentro `<tool_call>` e segnala quelle che non sono JSON valido. I decoratori Python e i servizi di sistema non sono più presi per email.
+
 ## 0.3.0
 
 - Finds duplicate rows inside the same file: choose the columns, see which rows are repeated, delete them keeping the first. The deletion can be undone.

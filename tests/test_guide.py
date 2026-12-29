@@ -1,4 +1,5 @@
 """Spiegazioni dei problemi e correzioni proposte."""
+import html
 import os
 import re
 import sys
@@ -61,8 +62,8 @@ def lang(request):
 
 def test_every_issue_has_its_explanation(lang):
     src = open(SRC, encoding="utf-8").read()
-    used = set(re.findall(r'add\("\w+", "(\w+)"', src)) | set(re.findall(r'"((?:vector|overlap)_\w+)"', src))
-    assert used == set(guide.TEXTS) == set(guide.EXAMPLES) and len(used) == 21
+    used = set(re.findall(r'add\("\w+", "(\w+)"', src)) | set(re.findall(r'"((?:vector|overlap)_\w+)"', src)) | {"secret", "personal", "duplicate"}
+    assert used == set(guide.TEXTS) == set(guide.EXAMPLES) and len(used) == 23
     fields = {f for t in guide.TEXTS.values() for f in re.findall(r"\{(\w+)\}", t["it"][2])}
     assert fields - {"here"} == set(guide._names()) - {"cancel"}      # questi due servono solo nella finestra
     for code, texts in guide.TEXTS.items():
@@ -71,8 +72,8 @@ def test_every_issue_has_its_explanation(lang):
         title, why, how = guide.explain(code)
         assert title and why.endswith(".") and how.endswith(".") and "{" not in title + why + how
         assert "✗" in guide.example(code) and "✓" in guide.example(code)
-        assert why[:20].replace("'", "&#x27;") in guide.short_html(code) and title.replace("'", "&#x27;") in guide.full_html(code)
-    assert len({guide.explain(c)[0] for c in guide.TEXTS}) == 21
+        assert html.escape(why[:20]) in guide.short_html(code) and title.replace("'", "&#x27;") in guide.full_html(code)
+    assert len({guide.explain(c)[0] for c in guide.TEXTS}) == 23
     if lang == "ru":
         assert not [c for c in guide.TEXTS if re.search("[àèìòù]", "".join(guide.TEXTS[c]["ru"]))]
 
@@ -195,8 +196,8 @@ def test_guide_opens_on_the_chosen_issue(win, monkeypatch):
     monkeypatch.setattr(QDialog, "exec", lambda d: seen.append((d.list.count(), d.codes[d.list.currentRow()], d.body.toPlainText())))
     win.a_guide.trigger()
     win.issues._select(1)
-    win.issues.b_guide.click()
-    assert [s[:2] for s in seen] == [(21, "unknown_role"), (21, "system_late")] and "Esempio" in seen[1][2]
+    win.a_guide.trigger()
+    assert [s[:2] for s in seen] == [(23, "unknown_role"), (23, "system_late")] and "Esempio" in seen[1][2]
     win.issues.clear()
     win.a_guide.trigger()
     assert seen[-1][1] == "empty_chat"

@@ -53,6 +53,13 @@ NAME="ParquetEdit-$VERSION-x86_64.AppImage"
 step "Verifica (--selftest)"
 APPIMAGE_EXTRACT_AND_RUN=1 "$WORK/$NAME" --selftest
 
+step "Verifica (--check)"
+printf '{"a": "x"}\n' >"$WORK/pulito.jsonl"
+printf '{"a": "x"}\n{rotta\n' >"$WORK/rotto.jsonl"
+APPIMAGE_EXTRACT_AND_RUN=1 "$WORK/$NAME" --check "$WORK/pulito.jsonl"
+code=0; APPIMAGE_EXTRACT_AND_RUN=1 "$WORK/$NAME" --check "$WORK/rotto.jsonl" || code=$?
+[ "$code" = 1 ] || { echo "--check: atteso 1, uscito $code" >&2; exit 1; }
+
 mkdir -p dist
 cp "$WORK/$NAME" "dist/$NAME"
 printf '\nFatto: dist/%s\n' "$NAME"

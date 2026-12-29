@@ -283,6 +283,19 @@ class Provider {
         if (got && got[0]) await doc.call('compare', { path: got[0].fsPath });
         return !!(got && got[0]);
       });
+    } else if (m.type === 'report') {
+      await reply(async () => {
+        const own = doc.uri.fsPath, base = path.join(path.dirname(own), path.parse(own).name + '-report.html');
+        const to = await vscode.window.showSaveDialog({ defaultUri: vscode.Uri.file(base), filters: { HTML: ['html'], JSON: ['json'] } });
+        if (!to || to.fsPath === own) return false;
+        const { displayName, version } = this.context.extension.packageJSON;
+        const r = await doc.call('report', { format: /\.json$/i.test(to.fsPath) ? 'json' : 'html', program: `${displayName} ${version}` });
+        await fs.promises.writeFile(to.fsPath, r.text);
+        // solo sul computer dell'utente: da un server il file si apre dopo averlo scaricato
+        const here = !vscode.env.remoteName && vscode.env.uiKind === vscode.UIKind.Desktop, say = doc.strings.report_done.replace('{0}', path.basename(to.fsPath));
+        vscode.window.showInformationMessage(say, ...(here ? [doc.strings.open_report] : [])).then(x => { if (x) vscode.env.openExternal(to); });
+        return true;
+      });
     } else if (m.type === 'language') {
       await config().update('language', m.language, vscode.ConfigurationTarget.Global);
     } else if (m.type === 'choosePython') { if (await choosePython()) doc.start().catch(() => { }); }

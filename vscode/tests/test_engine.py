@@ -45,9 +45,9 @@ def fix(doc, code):
 
 def test_expected_issues(parquet):
     d = docs.open_doc(str(parquet))
-    assert [i.row_id for i in d.issues()] == list(range(1, 27))
+    assert [i.row_id for i in d.issues()] == [*range(1, 27), 41]
     d.compare(str(DATA / "test-di-confronto.parquet"))
-    assert len(d.issues()) == 28
+    assert len(d.issues()) == 29
 
 
 def test_every_issue_has_a_view(parquet):
@@ -64,9 +64,9 @@ def test_fix_save_changes_only_that_cell(parquet):
     before = pq.read_table(parquet)
     d = docs.open_doc(str(parquet))
     fix(d, "unknown_role")
-    assert len(d.issues()) == 25
-    d.undo()
     assert len(d.issues()) == 26
+    d.undo()
+    assert len(d.issues()) == 27
     d.redo()
     d.save()
     after = pq.read_table(parquet)
@@ -81,9 +81,9 @@ def test_fix_save_changes_only_that_cell(parquet):
 def test_delete_and_undo(parquet):
     d = docs.open_doc(str(parquet))
     d.delete(24)
-    assert len(d.issues()) == 25 and len(d.order()) == 299
+    assert len(d.issues()) == 26 and len(d.order()) == 299
     d.undo()
-    assert len(d.issues()) == 26 and len(d.order()) == 300
+    assert len(d.issues()) == 27 and len(d.order()) == 300
 
 
 @pytest.mark.parametrize("save_first", [False, True])
@@ -196,7 +196,7 @@ def test_jsonl_matches_parquet_checks(tmp_path, parquet):
     e = docs.open_doc(str(p))
     assert [(i.row_id, i.code, i.detail) for i in e.issues()] == [(i.row_id, i.code, i.detail) for i in d.issues()]
     e.compare(str(DATA / "test-di-confronto.parquet"))
-    assert len(e.issues()) == 28
+    assert len(e.issues()) == 29
 
 
 def test_reference_jsonl(tmp_path):
@@ -223,7 +223,7 @@ def test_protocol(parquet):
     r = subprocess.run([sys.executable, str(ENGINE / "server.py")], input="".join(json.dumps(q) + "\n" for q in reqs),
                        capture_output=True, text=True, timeout=60)
     out = {m["id"]: m for m in map(json.loads, r.stdout.splitlines()) if "id" in m}
-    assert out[1]["result"]["fix"] == "Fix" and len(out[2]["result"]["issues"]) == 26
+    assert out[1]["result"]["fix"] == "Fix" and len(out[2]["result"]["issues"]) == 27
     assert out[3]["error"] and out[4]["error"]
 
 
@@ -315,11 +315,11 @@ def _lines(tmp_path, rows):
 
 
 def test_whole_file_pattern_is_listed_once(tmp_path):
-    d = _lines(tmp_path, [{"messages": [A(), U(), A("" if n == 3 else "x")]} for n in range(30)] + [{"messages": [U(), A()]}] * 10)
+    d = _lines(tmp_path, [{"messages": [A(), U(), A("" if n == 3 else f"x{n}")]} for n in range(30)] + [{"messages": [U(f"y{n}"), A()]} for n in range(10)])
     s = d.state()
     assert [(i["code"], i["row"], bool(i["same"])) for i in s["issues"]] == [("starts_assistant", 0, True), ("empty", 3, False)]
     assert "30" in s["issues"][0]["same"] and "40" in s["issues"][0]["same"]
-    assert "30 righe su 40" in s["summary"]
+    assert "30 su 40" in s["summary"]
     i = s["issues"][0]
     d.ignore(i["row"], i["key"], i["kind"], i["detail"], i["find"])
     assert [x["code"] for x in d.state()["issues"]] == ["empty"]
@@ -413,3 +413,117 @@ def test_languages():
         assert texts.strings()["lang"] == lang
         g = docs.Doc("x").guide()
         assert len(g["topics"]) == len(guide.TEXTS) and all(all(x) and "{" + "fix" not in "".join(x) for x in g["topics"])
+
+
+# ---------------------------------------------------------------- conteggi, colonne di testo, report
+
+MAIL, TOKEN = "laura.bianchi@posta-inventata.org", "ghp_" + "aB3dE5gH7jK9mN1pQ3rS5tU7vW9xY1zA3bC5"
+
+
+def counts(d):
+    return [int(x) for x in d.state()["counts"]]
+
+
+def make(tmp_path, kind, rows):
+    if kind == "jsonl":
+        return _lines(tmp_path, rows)
+    import pyarrow as pa
+    pq.write_table(pa.Table.from_pylist(rows), tmp_path / "r.parquet")
+    return docs.open_doc(str(tmp_path / "r.parquet"))
+
+
+def rows():
+    return [{"id": 1, "messages": [U("uno"), A("due")], "nota": None}, {"id": 2, "messages": [U(f"scrivi a {MAIL}"), A()], "nota": f"x\r\n{TOKEN}\r\ny"},
+            {"id": 3, "messages": [U("uno"), A("due")], "nota": None}, {"id": 4, "messages": [U("q"), A("")], "nota": ""}, {"id": 5, "messages": [U("z"), A("")], "nota": "k"}]
+
+
+@pytest.mark.parametrize("kind", ["jsonl", "parquet"])
+def test_counts_and_report(tmp_path, kind):
+    d = make(tmp_path, kind, rows())
+    first = open(d.path, "rb").read()
+    assert [(i.row_id, i.code) for i in d.issues()] == [(1, "personal"), (1, "secret"), (2, "duplicate"), (3, "empty"), (4, "empty")]
+    assert counts(d) == [5, 0, 0, 0, 5]
+    s = d.state()
+    assert [k[2] for k in s["kinds"] if k[0] in ("vector", "overlap")] == ["non eseguito"] * 2 and s["kinds"][-1][2] == "3"
+    c = d.conversation(1, 2, "secret", "", TOKEN)
+    assert c["raw"].count("\r\n") == 2 and c["text"] == f"x\r\n[rimosso]\r\ny" and "rimosso" in c["propose"]
+    d.apply(1, 2, text=c["text"].replace("\r\n", "\n"))             # come torna da una textarea
+    assert d.original(1, 2) == "x\r\n[rimosso]\r\ny"
+    i = pick(d, "personal")
+    value = d._value(1, 1)[0]
+    d.apply(1, 1, messages=docs.guide.propose(value, "messages", i.code, i.detail, i.find, i.message).value)
+    assert "uno" in d.conversation(2, -1, "duplicate")["raw"] and not d.conversation(2, -1, "duplicate")["editable"]
+    d.delete(2)
+    e = [i for i in d.issues() if i.code == "empty"][1]
+    d.ignore(e.row_id, e.col_key, e.kind, e.detail, e.find)
+    want = [5, 2, 1, 1, 1]
+    assert counts(d) == want
+    with pytest.raises(docs.EngineError):
+        d.report()
+    # interruzione: i problemi corretti prima si contano ancora
+    again = docs.open_doc(d.path, json.loads(json.dumps(d.snapshot())))
+    assert counts(again) == [5, 2, 1, 0, 2]
+    i18n.set_language("en")
+    d.language()
+    assert counts(d) == want
+    i18n.set_language("it")
+    d.language()
+    d.save()
+    page, r = d.report("html", "Prova 1"), d.report("json", "Prova 1")
+    assert counts(d) == want and page["name"].endswith("-report.html") and r["name"].endswith("-report.json")
+    for piece in (MAIL, "laura", TOKEN, "ghp_", str(tmp_path), "<script", "scrivi a"):
+        assert piece not in page["text"] and piece not in r["text"]
+    r = json.loads(r["text"])
+    assert r["problems"]["total"] == dict(zip(("found", "fixed", "deleted", "ignored", "left"), want)) and r["program"] == "Prova 1"
+    ch = r["changes"]
+    assert (ch["rows_before"], ch["rows_after"], ch["rows_deleted"], ch["cells_changed"], ch["rows_identical"]) == (5, 4, 1, 2, 3)
+    assert ch["cells_changed_without_a_problem"] == 0 and r["duplicates_ignore_columns"] == ["id"]
+    assert r["before"]["bytes"] == len(first) == os.path.getsize(d.path + ".bak")
+    d.undo()
+    assert counts(d) == [5, 2, 0, 1, 2]
+    d.recheck()
+    assert counts(d) == [5, 2, 0, 0, 3]
+
+
+def test_nested_text_keeps_its_numbers(tmp_path):
+    p = tmp_path / "n.jsonl"
+    p.write_text('{"id": 7, "s": {"x": 1.50,  "tag": ["a", "%s"], "y": 1e5}}\n{"id": 8, "s": null}\n' % MAIL, "utf-8")
+    d = docs.open_doc(str(p))
+    i = d.issues()[0]
+    d.apply(0, i.col_key, text=d.conversation(0, i.col_key, i.code, i.detail, i.find)["text"])
+    d.save()
+    assert p.read_text("utf-8") == '{"id": 7, "s": {"x": 1.50,  "tag": ["a", "[rimosso]"], "y": 1e5}}\n{"id": 8, "s": null}\n' and d.issues() == []
+
+
+def test_broken_line_fixed_brings_new_fields(tmp_path):
+    p = tmp_path / "b.jsonl"
+    p.write_text('{"a": "x"}\n\n{"a": "y", "b": "%s"\n{"a": "x"}\n' % MAIL, "utf-8")
+    d = docs.open_doc(str(p))
+    assert [i.code for i in d.issues()] == ["not_json", "duplicate"] and "riga 1" in d.issues()[1].detail
+    d.apply(2, -1, text='{"a": "y", "b": "%s"}' % MAIL)
+    d.recheck()
+    assert [i.code for i in d.issues()] == ["personal", "duplicate"] and counts(d) == [3, 1, 0, 0, 2]
+    d.save()
+    r = json.loads(d.report("json")["text"])
+    assert r["changes"]["cells_changed"] == 1 and [x["rows"] for x in r["solved"]] == [[3]]
+
+
+def test_report_of_a_changed_or_read_only_file(tmp_path):
+    d = make(tmp_path, "jsonl", rows())
+    d.apply(4, 1, messages=[U("z"), A("ok")])
+    d.save()
+    os.remove(d.path + ".bak")
+    assert ".bak" in json.loads(d.report("json")["text"])["changes_missing"]
+    os.utime(d.path, (1, 1))
+    with pytest.raises(docs.EngineError):
+        d.report()
+    r = json.loads(docs.open_doc(str(next((DATA / "tabella-delta").glob("*.parquet")))).report("json")["text"])
+    assert r["changes"]["cells_changed"] == 0 and r["before"] == r["after"]
+
+
+def test_report_over_the_protocol(parquet):
+    reqs = [{"id": 1, "method": "language", "params": {"language": "ru"}}, {"id": 2, "method": "open", "params": {"path": str(parquet)}},
+            {"id": 3, "method": "report", "params": {"format": "html", "program": "P 9"}}]
+    r = subprocess.run([sys.executable, str(ENGINE / "server.py")], input="".join(json.dumps(q) + "\n" for q in reqs), capture_output=True, text=True, timeout=60)
+    out = {m["id"]: m for m in map(json.loads, r.stdout.splitlines()) if "id" in m}
+    assert out[3]["result"]["name"] == "a-report.html" and "P 9" in out[3]["result"]["text"] and "Trovati" not in out[3]["result"]["text"]

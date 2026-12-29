@@ -68,6 +68,7 @@ const out = m => {
 };
 function startFix() {
   if (view.messages) setDraft({ messages: view.messages.map(wrap) });
+  else if (view.text) setDraft({ text: view.raw, was: view.raw });
   else if (view.starter) setDraft({ messages: view.starter.map(wrap) });
   else setDraft({ text: view.raw, was: view.raw });
   render();
@@ -75,6 +76,10 @@ function startFix() {
   if (first) first.focus();
 }
 const propose = () => guarded(async () => {
+  if (view.text) {              // un testo fuori dalle conversazioni: la correzione arriva gia' pronta
+    setDraft({ text: view.text, was: view.raw }); note = S.proposed;
+    return;
+  }
   if (!draft) setDraft({ messages: view.messages.map(wrap) });
   const i = issue(), r = await call('propose', { key: i.key, draft: draft.messages.map(out), code: i.code, detail: i.detail, find: i.find, message: i.message });
   note = r.note || S.proposed;
@@ -164,10 +169,23 @@ function guide() {
       h('p', {}, h('b', {}, S.why + ' '), why), h('p', {}, h('b', {}, S.how + ' '), how), h('pre', {}, example)))];
 }
 
+// ---------------------------------------------------------------- conteggi e controlli
+
+function tiles() {
+  return h('div', { className: 'tiles' }, ['found', 'fixed', 'deleted', 'ignored', 'left'].map((k, n) =>
+    h('span', { className: 'tile t-' + k }, h('b', {}, state.counts[n]), ' ' + S[k].toLowerCase())));
+}
+function checks(stop) {
+  return h('div', { className: 'checks' }, h('div', { className: 'check head' }, h('span', {}, S.check), h('span', {}, S.found), h('span', {}, S.left)),
+    state.kinds.map(([k, name, found, left, some, why]) => h('button', { className: 'check' + (k === kind ? ' on' : some ? '' : ' muted'), title: why,
+      disabled: stop, 'aria-current': k === kind, onclick: () => { if (k !== 'empty_cells') { kind = k; at = 0; limit = 300; page = null; guarded(refresh); } } },
+    h('span', {}, name), h('span', {}, found), h('span', {}, left))));
+}
+
 function details() {
   if (page) return page.dups ? duplicates() : guide();
   const i = issue();
-  if (!i || !view) return h('p', { className: 'muted' }, state.nothing ? S.nothing : state.issues.length ? S.choose : S.none_left);
+  if (!i || !view) return h('p', { className: 'muted' }, state.issues.length ? S.choose : S.none_left);
   const [title, why, how] = draft ? view.inside : view.explain;
   const bad = draft && draft.bad !== undefined ? draft.bad : i.message;
   const can = view.editable;
@@ -183,7 +201,7 @@ function details() {
   if (draft && draft.messages) body = draft.messages.map((m, n) => edited(m, n, n === bad));
   else if (draft) body = [h('div', { className: 'muted' }, S.raw), Object.assign(area(draft.text, S.raw, v => { draft.text = v; }, 14), { className: 'raw' })];
   else if (view.messages) body = view.messages.map((m, n) => shown(m, n, n === bad, i.find));
-  else body = [h('pre', {}, view.vector || view.raw || '')];
+  else body = [h('pre', {}, marked(view.vector || view.raw || '', i.find))];
   return [help, body];
 }
 
@@ -194,25 +212,25 @@ function render() {
   const lang = h('select', { 'aria-label': S.language, disabled: stop, onchange: () => vs.postMessage({ type: 'language', language: lang.value }) },
     Object.entries(S.languages).map(([v, name]) => h('option', { value: v }, name)));
   lang.value = document.documentElement.lang;
-  const kinds = h('select', { 'aria-label': S.problem, disabled: stop, onchange: () => { kind = kinds.value; at = 0; limit = 300; guarded(refresh); } },
-    state.kinds.map(([v, t]) => h('option', { value: v }, t)));
-  kinds.value = kind;
+  const report = button(S.make_report, () => guarded(async () => { if (await send({ type: 'report' })) await refresh(); }), stop || state.dirty);
+  report.title = state.dirty ? S.save_first : S.hidden_values;
   const elsewhere = stop || !i || !!page;       // «Ignora» ed «Elimina la riga» valgono per il problema che si sta guardando
   const status = state.read_only || (auto ? S.autosave : state.dirty ? S.unsaved : S.saved);
   app.replaceChildren(
-    h('div', { className: 'bar' }, h('span', {}, state.nothing ? '' : state.summary), h('span', { className: 'grow' }),
+    h('div', { className: 'bar' }, tiles(), h('span', { className: 'muted' }, state.summary), h('span', { className: 'grow' }),
       h('span', { className: state.dirty && !auto ? 'unsaved' : 'muted' }, status),
       state.read_only ? null : [button(S.undo, () => vs.postMessage({ type: 'undo' }), stop || !state.can_undo),
         auto ? null : button(S.save, () => vs.postMessage({ type: 'save' }), stop || !state.dirty, state.dirty ? 'main' : '')], lang),
     h('div', { className: 'split' },
       h('div', { className: 'left' },
-        h('div', { className: 'tools' }, kinds,
+        h('div', { className: 'tools' },
+          button(S.audit, () => guarded(async () => { await call('check'); await refresh(); }), stop, 'main'), report,
           button(S.ignore, () => guarded(async () => { await call('ignore', { row: i.row, key: i.key, kind: i.kind, detail: i.detail, find: i.find }); await refresh(); }), elsewhere),
           button(S.delete_row, () => guarded(async () => { await call('delete', { row: i.row }); await refresh(); }), elsewhere || !!state.read_only),
-          button(S.recheck, () => guarded(async () => { await call('check'); await refresh(); }), stop),
           button(S.compare, () => guarded(async () => { if (await send({ type: 'compare' })) await refresh(); }), stop || !state.compare),
           button(S.duplicates, () => guarded(() => findDuplicates()), stop),
           button(S.guide, () => guarded(async () => { page = { guide: await call('guide') }; }), stop)),
+        checks(stop),
         h('div', { className: 'list' },
           state.issues.map((x, n) => h('button', { className: 'issue' + (n === at && !page ? ' on' : ''), onclick: () => choose(n), 'aria-current': n === at && !page },
             h('div', {}, h('b', {}, `${S.row} ${x.number}`), ` · ${x.label}`),

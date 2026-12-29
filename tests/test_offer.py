@@ -62,7 +62,7 @@ def test_check_and_close(win, tmp_path):
     assert not win.notice.isVisible() and win.issues.checker is None and win.a_offer.isChecked()
     load(win, tmp_path, "list", "vec")
     win.notice.b_check.click()
-    assert not win.notice.isVisible() and win.issues.isVisible() and len(win.issues.model.items) == 6     # due per riga
+    assert not win.notice.isVisible() and win.issues.isVisible() and len(win.issues.model.items) == 8     # due per riga, e due righe ripetute
     load(win, tmp_path, "text")
     assert not win.notice.isVisible()
 

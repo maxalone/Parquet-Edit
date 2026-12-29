@@ -4,15 +4,20 @@
 Check and fix AI datasets: find problems in the conversations and embeddings of Parquet and JSONL files, and edit them in a grid.
 
 ## Description
-Parquet Edit checks and fixes the datasets used to train and evaluate AI models. It opens Parquet and JSONL files in a grid, lists the issues in conversations and embeddings, and explains each one. Everything happens on your computer: your data is not sent anywhere.
+Parquet Edit checks and fixes the datasets used to train and evaluate AI models. It opens Parquet and JSONL files in a grid, lists the issues and explains each one. Everything happens on your computer: your data is not sent anywhere.
 
 DATASET CHECKS
 - Conversations in role/content, role/text and from/value format: unknown or misplaced roles, empty messages, missing final reply
-- Incomplete tool calls: with no result, no name or invalid arguments
-- Possible access keys and personal data: emails, phone numbers, Italian tax codes, IBANs, cards
+- Incomplete tool calls: with no result, no name, invalid arguments or unreadable JSON
+- Possible access keys and personal data in every text column: emails, phone numbers, Italian tax codes, IBANs, cards
 - Embeddings: all-zero vectors, missing or invalid values, different sizes
 - Overlaps between two files, such as training and test
 - Duplicate rows, empty values and text lengths
+
+REPORT
+- After saving, an HTML page or a JSON file with the issues found, fixed and left
+- It compares the original file with the saved one and says what changed
+- You can share it: it does not show the values found
 
 FIXING
 - One click takes you to the conversation, at the point of the issue
@@ -37,8 +42,8 @@ Interface in English, Italian, Spanish and Russian, chosen from the Windows lang
 ## Search terms
 parquet, jsonl, dataset, LLM, embedding, csv, editor
 
-## What's new in 1.6.0
-JSONL files now open and save directly: Save rewrites the same file and changes only what you edited. Invalid lines are no longer skipped: you see them in red, in the grid and in the list of issues, and fix them with a double-click. When there is a suggested fix, it is already filled in: check it and press OK. JSON errors are explained in your language. Recovery after a crash also keeps the original lines of JSONL files.
+## What's new in 1.7.0
+One button, “Check everything”, runs every check on any file and counts the issues found, fixed, ignored and left. Keys and personal data are now searched in every text column, not only in conversations. Duplicate rows are listed among the issues. After saving, “Create report” makes a page you can share: it says what was found and what changed in the file, without showing the values found. Fewer false alarms: Python code is no longer taken for an email address.
 
 ## Links
 - Website: https://parquetedit.tangram.page/en/

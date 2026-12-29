@@ -6,7 +6,7 @@ import pathlib
 import re
 import shutil
 
-MODULES = ("__init__", "core", "chatcheck", "guide", "jsonl", "quality", "safety", "fmt", "i18n", "lang_es", "lang_ru")
+MODULES = ("__init__", "core", "chatcheck", "audit", "guide", "jsonl", "quality", "safety", "fmt", "i18n", "lang_es", "lang_ru")
 
 here = pathlib.Path(__file__).resolve().parent
 src = here.parent

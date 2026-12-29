@@ -37,7 +37,7 @@ Per creare il pacchetto serve Ubuntu 22.04 o Mint 21, con Python 3.12: `bash bui
 
 ![Il plugin in VS Code: elenco dei problemi, conversazione e spiegazione](docs/vscode/issues-it.png)
 
-Il controllo di conversazioni ed embedding si può usare anche dentro VS Code, senza installare l'app. Serve quando i file sono su un server: con Remote-SSH, con code-server e quindi dal browser con [Open OnDemand](https://openondemand.org).
+Gli stessi controlli si possono usare anche dentro VS Code, senza installare l'app. Serve quando i file sono su un server: con Remote-SSH, con code-server e quindi dal browser con [Open OnDemand](https://openondemand.org).
 
 - Apre `.parquet` e `.jsonl`, elenca i problemi, li spiega e permette di correggerli. Non è una griglia: mostra solo le righe con problemi.
 - I dati si elaborano sulla macchina dove stanno i file. Servono Python 3.9 o successivo, PyArrow e NumPy; il plugin cerca da solo gli ambienti che li contengono.
@@ -131,13 +131,22 @@ Prestazioni: 1 milione di righe con virgola decimale e date italiane si importan
 - **Pannello di lettura (F7).** Mostra per intero la cella o tutta la riga. Le conversazioni `role`/`content`, `role`/`text` e `from`/`value` sono divise per messaggio.
 - **Embedding.** Le liste di almeno 16 numeri con la virgola compaiono come «vettore · 1.536 valori»; il pannello ne mostra norma, minimo, massimo e media. Il contenuto resta completo in copia, modifica ed esportazione. La ricerca su tutte le colonne li salta.
 - **Controllo del dataset (Ctrl+Maiusc+D).** Conta NULL, testi vuoti, valori distinti e lunghezze, e trova le righe duplicate sulle colonne scelte. Le duplicate si possono mostrare o eliminare.
-- **Controllo di conversazioni ed embedding (Ctrl+Maiusc+K).** Elenca i problemi in un pannello; un clic, o F8, apre la conversazione nel punto giusto.
-  - Conversazioni: ruoli fuori ordine o sconosciuti, messaggi vuoti, risposta finale mancante, chiamate a strumenti incomplete, possibili chiavi API e dati personali (email, telefoni, codici fiscali, IBAN, carte).
+- **Controlla tutto (Ctrl+Maiusc+K).** Un solo comando fa tutti i controlli, su qualsiasi file. Il pannello dice quanti problemi ha trovato e quanti sono stati corretti, eliminati, ignorati o restano; un clic, o F8, porta al punto giusto.
+  - Chiavi e dati personali: possibili chiavi API, email, telefoni, codici fiscali, IBAN e carte, nelle conversazioni e in tutte le altre colonne di testo.
+  - Righe duplicate: se il file contiene conversazioni, gli identificativi non contano nel confronto. Le celle vuote si contano a parte e non sono problemi.
+  - Conversazioni: ruoli fuori ordine o sconosciuti, messaggi vuoti, risposta finale mancante, chiamate a strumenti incomplete o non leggibili, anche quando sono scritte nel testo dentro `<tool_call>`.
   - Embedding: norma zero, valori NULL, NaN o infiniti, dimensione diversa da quella prevalente nella colonna.
   - *Cerca doppioni in un altro file* trova le conversazioni, o le sole domande, presenti anche in un altro file Parquet o JSONL: file di addestramento e file di test non devono averne in comune.
   - Per ogni problema il pannello spiega perché è un problema e come si corregge. *Aiuto → Guida ai problemi* li elenca tutti, con un esempio.
   - *Correggi* modifica un messaggio alla volta. Dove la soluzione è una sola la propone con un pulsante: ruolo scritto male, istruzioni fuori posto, chiave o dato personale. La modifica vale solo dopo OK. I problemi risolti spariscono dall'elenco e tornano con Annulla.
   - Chiavi e dati personali sono cercati per forma: possono esserci falsi allarmi, da nascondere con *Ignora*, e casi non trovati. Un problema di struttura comune a più di metà delle righe compare una volta sola, con il numero di righe. Il controllo avviene sul computer, senza rete.
+- **Crea report.** Dopo il salvataggio scrive una pagina HTML, o un file JSON per i programmi, con i problemi trovati e risolti. Rilegge dal disco il file com'era all'apertura e quello salvato, li confronta e dice quante celle e righe sono cambiate.
+  - Il report si può condividere: non contiene i valori trovati e non indica le righe con chiavi o dati personali. Contiene il nome del file, i nomi delle colonne e le impronte SHA-256 dei due file.
+  - Non è firmato e non certifica che il file sia privo di dati personali. Copre le modifiche fatte da quando il file è aperto; senza la copia `.bak` il confronto non c'è, e il report lo dice.
+- **Riga di comando.** Fa gli stessi controlli senza aprire finestre, per esempio in uno script. Dai sorgenti: `python run.py --check dati.jsonl --html report.html --json report.json`; bastano PyArrow e NumPy. Su Linux anche con l'AppImage: `./ParquetEdit-1.7.0-x86_64.AppImage --check dati.jsonl`. Il programma per Windows non ha un terminale: lì usa i sorgenti.
+  - Legge soltanto: il file controllato non viene modificato. Sul terminale scrive i conteggi, mai i valori trovati.
+  - Codice di uscita: 0 nessun problema, 1 problemi trovati, 2 controllo non riuscito.
+  - `--lang it|en|es|ru` sceglie la lingua. Un report che esiste già si sostituisce solo con `--force`.
 
 ### Lingua, date e numeri
 
@@ -195,7 +204,7 @@ I testi inglesi sono in `pqedit/i18n.py`, quelli spagnoli e russi in `pqedit/lan
 
 **Schede e pulsanti**
 - Il menu è una fila di schede: ognuna mostra i suoi pulsanti, con icona e nome. Ogni funzione ha il suo. Se un pulsante è spento, il suggerimento dice perché.
-- La scheda *Controlli* riunisce i controlli del dataset, delle conversazioni e degli embedding, e i comandi per correggere.
+- La scheda *Controlli* riunisce *Controlla tutto*, *Crea report* e i comandi per correggere.
 - Se apri un file con conversazioni o embedding, una fascia propone il controllo. Non parte da solo; l'avviso si toglie e si rimette da *Controlli → Avviso all'apertura*.
 
 **Analisi**
@@ -259,7 +268,9 @@ File di 3 milioni di righe e 4 colonne, macchina virtuale a 2 core:
 - `pqedit/safety.py`, `pqedit/recovery.py`: modifiche esterne, tabelle, copie di recupero.
 - `pqedit/jsonl.py`, `pqedit/quality.py`: JSONL e controllo del dataset.
 - `pqedit/extras.py`: pannello di lettura e finestra di controllo.
-- `pqedit/chatcheck.py`, `pqedit/chatui.py`: controllo di conversazioni ed embedding (senza Qt), elenco dei problemi e correzione.
+- `pqedit/chatcheck.py`, `pqedit/chatui.py`: ricerca dei problemi (senza Qt), loro elenco e correzione.
+- `pqedit/audit.py`: conteggi, confronto tra file di partenza e file salvato, report (senza Qt).
+- `pqedit/cli.py`: riga di comando (senza Qt).
 - `pqedit/desktop.py`, `linux/`: integrazione con il desktop Linux e creazione dell'AppImage.
 - `pqedit/i18n.py`, `lang_es.py`, `lang_ru.py`: scelta della lingua e testi inglesi, spagnoli e russi.
 - `pqedit/csvimport.py`: importazione CSV (rilevamento del formato, inferenza dei tipi, conversione verificata).
@@ -404,13 +415,22 @@ Performance: 1 million rows with decimal commas and Italian dates are imported i
 - **Reading pane (F7).** Shows the whole cell or the whole row. `role`/`content`, `role`/`text` and `from`/`value` conversations are split by message.
 - **Embeddings.** Lists of at least 16 floating-point numbers appear as "vector · 1,536 values"; the pane shows their norm, minimum, maximum and mean. The content stays complete when you copy, edit or export. Searching all columns skips them.
 - **Dataset check (Ctrl+Shift+D).** Counts NULLs, empty texts, distinct values and lengths, and finds duplicate rows on the columns you choose. Duplicates can be shown or deleted.
-- **Conversation and embedding check (Ctrl+Shift+K).** Lists the issues in a pane; a click, or F8, opens the conversation at the right point.
-  - Conversations: roles out of order or unknown, empty messages, missing final reply, incomplete tool calls, possible API keys and personal data (emails, phone numbers, Italian tax codes, IBANs, cards).
+- **Check everything (Ctrl+Shift+K).** One command runs every check, on any file. The pane shows how many issues were found and how many were fixed, deleted, ignored or are left; a click, or F8, takes you to the right point.
+  - Keys and personal data: possible API keys, emails, phone numbers, Italian tax codes, IBANs and cards, in conversations and in every other text column.
+  - Duplicate rows: if the file contains conversations, identifiers do not count in the comparison. Empty cells are counted separately and are not issues.
+  - Conversations: roles out of order or unknown, empty messages, missing final reply, incomplete or unreadable tool calls, including those written in the text inside `<tool_call>`.
   - Embeddings: zero norm, NULL, NaN or infinite values, a dimension different from the prevailing one in the column.
   - *Find duplicates in another file* finds conversations, or just questions, that are also in another Parquet or JSONL file: training and test files must not share any.
   - For each issue the pane explains why it is a problem and how to fix it. *Help → Issue guide* lists them all, with an example.
   - *Fix* edits one message at a time. Where there is only one solution it suggests it with a button: misspelled role, misplaced instructions, key or personal data. The change applies only after OK. Solved issues leave the list and come back with Undo.
   - Keys and personal data are found by their shape: there can be false alarms, which *Ignore* hides, and missed cases. A structural issue shared by more than half of the rows is listed once, with the number of rows. The check runs on your computer, without a network.
+- **Create report.** After saving, it writes an HTML page, or a JSON file for programs, with the issues found and solved. It reads the file as it was when opened and the saved one back from disk, compares them and says how many cells and rows changed.
+  - The report can be shared: it does not contain the values found and does not point to the rows with keys or personal data. It contains the file name, the column names and the SHA-256 hashes of the two files.
+  - It is not signed and does not certify that the file is free of personal data. It covers the changes made since the file was opened; without the `.bak` copy there is no comparison, and the report says so.
+- **Command line.** Runs the same checks without opening windows, for example in a script. From source: `python run.py --check data.jsonl --html report.html --json report.json`; PyArrow and NumPy are enough. On Linux also with the AppImage: `./ParquetEdit-1.7.0-x86_64.AppImage --check data.jsonl`. The Windows program has no terminal: use the source there.
+  - It only reads: the file being checked is not changed. The terminal shows the counts, never the values found.
+  - Exit code: 0 no issues, 1 issues found, 2 the check failed.
+  - `--lang it|en|es|ru` chooses the language. An existing report is replaced only with `--force`.
 
 ### Language, dates and numbers
 
@@ -468,7 +488,7 @@ The English texts are in `pqedit/i18n.py`, the Spanish and Russian ones in `pqed
 
 **Tabs and buttons**
 - The menu is a row of tabs: each one shows its buttons, with an icon and a name. Every function has its own. When a button is off, its tooltip says why.
-- The *Checks* tab gathers the dataset, conversation and embedding checks, and the commands to fix issues.
+- The *Checks* tab gathers *Check everything*, *Create report* and the commands to fix issues.
 - When you open a file with conversations or embeddings, a bar offers the check. It never starts by itself; turn the notice off or on with *Checks → Notice on opening*.
 
 **Analysis**
@@ -532,7 +552,9 @@ File with 3 million rows and 4 columns, on a 2-core virtual machine:
 - `pqedit/safety.py`, `pqedit/recovery.py`: external changes, tables, recovery copies.
 - `pqedit/jsonl.py`, `pqedit/quality.py`: JSONL and dataset check.
 - `pqedit/extras.py`: reading pane and dataset check window.
-- `pqedit/chatcheck.py`, `pqedit/chatui.py`: conversation and embedding checks (without Qt), list of issues and editing.
+- `pqedit/chatcheck.py`, `pqedit/chatui.py`: search for issues (without Qt), their list and editing.
+- `pqedit/audit.py`: counts, comparison between the original and the saved file, report (without Qt).
+- `pqedit/cli.py`: command line (without Qt).
 - `pqedit/desktop.py`, `linux/`: Linux desktop integration and AppImage creation.
 - `pqedit/i18n.py`, `lang_es.py`, `lang_ru.py`: language selection and English, Spanish and Russian texts.
 - `pqedit/csvimport.py`: CSV import (format detection, type inference, checked conversion).

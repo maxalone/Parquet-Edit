@@ -8,6 +8,7 @@ from __future__ import annotations
 import copy
 import difflib
 import html
+import json
 import re
 from collections import Counter
 from dataclasses import dataclass
@@ -35,12 +36,14 @@ EXAMPLES = {
     "tool_unanswered": "✗ user → assistant (tool_calls) → user\n✓ user → assistant (tool_calls) → tool → assistant",
     "tool_no_name": '✗ "name": null\n✓ ' + CALL % ("meteo", "{}"),
     "tool_bad_args": '✗ "arguments": "{\\"citta\\": \\"Roma\\""\n✓ "arguments": "{\\"citta\\": \\"Roma\\"}"',
+    "tool_bad_json": "✗ <tool_call>{'name': 'meteo'}</tool_call>\n✓ <tool_call>{\"name\": \"meteo\", \"arguments\": {}}</tool_call>",
     "tool_dup_id": '✗ "id": "c1" … "id": "c1"\n✓ "id": "c1" … "id": "c2"',
     "secret": "✗ ghp_…\n✓ {removed}",
     "personal": "✗ nome@…\n✓ {removed}",
     "vector_size": "✗ 768, 768, 512, 768\n✓ 768, 768, 768, 768",
     "vector_bad": "✗ [0.12, NaN, 0.40, …]\n✓ [0.12, -0.31, 0.40, …]",
     "vector_zero": "✗ [0, 0, 0, …]\n✓ [0.12, -0.31, 0.40, …]",
+    "duplicate": "✗ A, B, A\n✓ A, B",
     "overlap_chat": "✗ train: A, B, C · test: C, D\n✓ train: A, B · test: C, D",
     "overlap_question": "✗ train: A, B, C · test: C, D\n✓ train: A, B · test: C, D",
 }
@@ -171,6 +174,15 @@ TEXTS = {
                "Pulsa «{fix}» y corrige arguments en «{rest}»: suele faltar un paréntesis o una comilla."),
         "ru": ("Неверные данные для инструмента", "Данные для инструмента (arguments) неполны или записаны с ошибками: он не сможет их прочитать.",
                "Нажмите «{fix}» и исправьте arguments в поле «{rest}»: обычно не хватает скобки или кавычки.")},
+    "tool_bad_json": {
+        "it": ("Chiamata scritta male nel testo", "Il testo tra <tool_call> e </tool_call> non è JSON valido: l'AI imparerebbe a scrivere chiamate che nessun programma sa leggere.",
+               "Premi «{fix}» e correggi il testo tra i due segni: servono virgolette doppie, parentesi chiuse e veri a capo al posto di \\n."),
+        "en": ("Badly written call in the text", "The text between <tool_call> and </tool_call> is not valid JSON: the AI would learn to write calls that no program can read.",
+               "Press “{fix}” and correct the text between the two tags: it needs double quotes, closed brackets and real line breaks instead of \\n."),
+        "es": ("Llamada mal escrita en el texto", "El texto entre <tool_call> y </tool_call> no es JSON válido: la IA aprendería a escribir llamadas que ningún programa puede leer.",
+               "Pulsa «{fix}» y corrige el texto entre las dos marcas: hacen falta comillas dobles, paréntesis cerrados y saltos de línea reales en lugar de \\n."),
+        "ru": ("Ошибка в вызове внутри текста", "Текст между <tool_call> и </tool_call> — недопустимый JSON: ИИ научится писать вызовы, которые не прочитает ни одна программа.",
+               "Нажмите «{fix}» и исправьте текст между метками: нужны двойные кавычки, закрытые скобки и настоящие переносы строк вместо \\n.")},
     "tool_dup_id": {
         "it": ("Due chiamate con lo stesso id", "Due chiamate hanno lo stesso id: non si capisce a quale si riferisce ogni risultato.",
                "Premi «{fix}» e in «{rest}» cambia l'id di questa chiamata. Poi scrivi lo stesso id nel tool_call_id del suo risultato."),
@@ -225,6 +237,15 @@ TEXTS = {
                "Vuelve a calcular el embedding con el mismo modelo que las otras filas. Si no puedes, pulsa «{row}»: escribirlo a mano no sirve."),
         "ru": ("Эмбеддинг из одних нулей", "Эмбеддинг — это список чисел, который кратко описывает текст. Здесь все они равны 0: он ничего не описывает, обычно из-за сбоя при расчёте.",
                "Пересчитайте эмбеддинг той же моделью, что и в других строках. Если это невозможно, нажмите «{row}»: вписывать числа вручную бесполезно.")},
+    "duplicate": {
+        "it": ("Riga duplicata", "La stessa riga compare più di una volta: nell'addestramento peserebbe più delle altre, nelle statistiche verrebbe contata due volte.",
+               "Premi «{row}»: la prima delle righe uguali resta. Se la ripetizione è voluta, premi «{ignore}»."),
+        "en": ("Duplicate row", "The same row appears more than once: in training it would weigh more than the others, in statistics it would be counted twice.",
+               "Press “{row}”: the first of the identical rows stays. If the repetition is intended, press “{ignore}”."),
+        "es": ("Fila duplicada", "La misma fila aparece más de una vez: en el entrenamiento pesaría más que las demás y en las estadísticas se contaría dos veces.",
+               "Pulsa «{row}»: la primera de las filas iguales se conserva. Si la repetición es intencionada, pulsa «{ignore}»."),
+        "ru": ("Повторяющаяся строка", "Одна и та же строка встречается несколько раз: при обучении она будет весить больше других, в статистике её посчитают дважды.",
+               "Нажмите «{row}»: первая из одинаковых строк останется. Если повтор нужен, нажмите «{ignore}».")},
     "overlap_chat": {
         "it": ("Conversazione presente anche in un altro file", "File di addestramento e file di test non devono avere conversazioni in comune: l'AI conoscerebbe già la risposta e il risultato sembrerebbe migliore di quello che è.",
                "Premi «{row}» per toglierla da questo file. L'altro file non viene modificato."),
@@ -336,6 +357,25 @@ def _replace(value, old: str, new: str):
     if isinstance(value, dict):
         return {k: _replace(v, old, new) for k, v in value.items()}
     return [_replace(v, old, new) for v in value] if isinstance(value, list) else value
+
+
+def propose_text(text: str, nested: bool, code: str, find: str) -> Optional[tuple]:
+    """(etichetta, testo corretto) per una chiave o un dato personale fuori dalle conversazioni. nested: la cella e' JSON."""
+    if code not in ("secret", "personal") or not find or find.startswith("-----BEGIN"):
+        return None
+    try:
+        new = text.replace(find, tr("[rimosso]"))
+        if nested:
+            want = _replace(json.loads(text), find, tr("[rimosso]"))
+            for ascii_ in (False, True):            # si cambia solo quel pezzo: numeri e spazi restano scritti com'erano
+                new = text.replace(json.dumps(find, ensure_ascii=ascii_)[1:-1], json.dumps(tr("[rimosso]"), ensure_ascii=ascii_)[1:-1])
+                if new != text and json.loads(new) == want:
+                    break
+            else:
+                new = json.dumps(want, ensure_ascii=False)
+    except (ValueError, RecursionError):
+        return None
+    return (tr("Sostituisci con {0}", tr("[rimosso]")), new) if new != text else None
 
 
 def propose(value: list, column: str, code: str, detail: str, find: str = "",

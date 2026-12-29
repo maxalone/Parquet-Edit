@@ -22,6 +22,7 @@ from .i18n import tr
 from .jsonl import LINE
 
 BATCH = 2000
+TEXT_BATCH = 50_000
 SAMPLE = 200
 
 ROLES = {"system": "system", "developer": "system", "user": "user", "human": "user", "assistant": "assistant",
@@ -30,7 +31,7 @@ ROLES = {"system": "system", "developer": "system", "user": "user", "human": "us
          "tool_response": "tool"}
 # colonne che contengono la risposta quando la conversazione si ferma alla domanda
 REPLIES = {"chosen", "rejected", "completion", "response", "output", "answer"}
-KINDS = ("roles", "empty", "answer", "tools", "format", "vector", "secret", "personal", "overlap")
+KINDS = ("roles", "empty", "answer", "tools", "format", "vector", "secret", "personal", "duplicate", "overlap")
 # problemi di struttura: se riguardano piu' di meta' delle righe sono quasi sempre il formato scelto da chi ha fatto il file
 SHAPE = {"no_role", "unknown_role", "system_late", "two_in_row", "starts_assistant", "empty", "no_answer", "tool_orphan",
          "tool_unanswered", "tool_no_name", "tool_bad_args", "tool_dup_id"}
@@ -40,7 +41,7 @@ MANY = 20           # sotto questo numero di righe si elencano comunque tutti
 def kind_label(kind: str) -> str:
     return {"roles": tr("Ordine dei ruoli"), "empty": tr("Messaggio vuoto"), "answer": tr("Risposta mancante"),
             "tools": tr("Chiamata a strumento"), "format": tr("Formato"), "vector": tr("Embedding anomalo"), "secret": tr("Chiave o token"),
-            "personal": tr("Dato personale"), "overlap": tr("Presente anche in un altro file")}[kind]
+            "personal": tr("Dato personale"), "duplicate": tr("Riga duplicata"), "overlap": tr("Presente anche in un altro file")}[kind]
 
 
 @dataclass(frozen=True)
@@ -55,14 +56,14 @@ class Issue:
 
     def ident(self) -> tuple:
         """Per ritrovare la stessa segnalazione dopo un nuovo controllo, anche se il messaggio si e' spostato."""
-        return self.row_id, self.col_key, self.kind, self.detail, self.find
+        return self.row_id, self.col_key, self.kind, "" if self.kind == "duplicate" else self.detail, self.find
 
 
 def common_issues(issues: list, total: int) -> dict:
-    """{(codice, colonna): righe} dei problemi di struttura presenti in piu' di meta' delle righe del file."""
+    """{(codice, colonna): righe} dei problemi di struttura, o dei dati personali fuori dalle conversazioni, presenti in piu' di meta' delle righe del file."""
     rows = {}
     for i in issues:
-        if i.code in SHAPE:
+        if i.code in SHAPE or (i.kind in ("secret", "personal") and i.message is None):     # una colonna di email
             rows.setdefault((i.code, i.col_key), set()).add(i.row_id)
     return {k: len(v) for k, v in rows.items() if len(v) >= MANY and len(v) * 2 > total}
 
@@ -128,7 +129,31 @@ def _is_empty(content) -> bool:
     return content is None or (isinstance(content, str) and not content.strip())
 
 
-_TEXT_CALL = re.compile(r"<tool_call>\s*[{\[]")
+_TEXT_CALL = re.compile(r"<tool_call>(?:\s|\\n)*[{\[]")
+_CALL_BLOCK = re.compile(r"<tool_call>((?:\s|\\n)*[{\[].*?)(?:</tool_call>|\Z)", re.S)
+
+
+def _text_calls(text: str):
+    """(testo, valore letto) di ogni chiamata scritta tra <tool_call> e </tool_call>; il valore e' None se non e' JSON."""
+    for m in _CALL_BLOCK.finditer(text):
+        body = m.group(1).strip()
+        value = _loads(body)
+        yield body, _loads(_quoted(body)) if value is None else value
+
+
+def _named(call) -> bool:
+    """Vero se la chiamata dice quale funzione usare: in name, in function.name o, come testo, in function."""
+    fn = call.get("function", call) if isinstance(call, dict) else None
+    name = fn.get("name") if isinstance(fn, dict) else fn
+    return isinstance(name, str) and bool(name.strip())
+
+
+def _quoted(body: str) -> str:
+    """Il testo di una chiamata citata dentro una stringa JSON, dove ogni virgoletta ha la barra davanti."""
+    try:
+        return json.loads(f'"{body}"', strict=False) if '\\"' in body else ""
+    except ValueError:
+        return ""
 
 
 def _part_call(content) -> bool:
@@ -181,7 +206,8 @@ _PHONE_WORD = re.compile(r"(?:tel|cell|phone|mobile|whatsapp|numero|móvil|те�
 _CF = re.compile(r"(?<!\w)[A-Z]{6}[0-9LMNP-V]{2}[A-EHLMPR-T][0-9LMNP-V]{2}[A-Z][0-9LMNP-V]{3}[A-Z](?!\w)", re.I)
 # domini e nomi segnaposto, e caselle di un ufficio: non identificano una persona
 _FAKE_DOMAIN = re.compile(r"(?:^|\.)(?:example[\w-]*|esempio|ejemplo|(?:your|acme)[\w-]*|(?:my|our|some|any|fake|test|sample)?-?(?:e-?mail|domain|company|website"
-                          r"|organi[sz]ation|business|provider)(?:-?(?:address|name|domain))?)\.[a-z.]+$|\.(?:example|test|invalid|local|localhost)$"
+                          r"|organi[sz]ation|business|provider)(?:-?(?:address|name|domain))?)\.[a-z.]+$|\.(?:example|test|testing|invalid|local|localhost)$"
+                          r"|\.(?:service|socket|target|timer|mount|slice|scope|device)$"        # systemd: getty@tty1.service
                           r"|^(?:users\.noreply\.github|openssh)\.com$")
 _FAKE_USER = re.compile(r"example[\w.-]*|(?:your|my|tua|tuo)[._-]?(?:name|nome|e-?mail|user|address|account)[\w.-]*|(?:john|jane)[._-]?doe\d*|user(?:name)?\d*|e-?mail\d*"
                         r"|test(?:[._-]?user|er)?\d*|someone|somebody|foo|bar|x{3,}|\.+")
@@ -240,14 +266,34 @@ def find_secrets(text: str) -> list:
     return out
 
 
-def _real_email(text: str, m) -> bool:
-    user, domain = m.group()[:-len(m.group(1)) - 1].lower(), m.group(1)
+_ESCAPED = re.compile(r"u[0-9a-fA-F]{4}|[A-Za-z]")
+
+
+_LINE_NUMBER = re.compile(r"\d+[-iac]@")
+
+
+def _email(text: str, m) -> Optional[tuple]:
+    """(inizio, indirizzo), o None. Toglie cio' che il codice mette davanti: un a capo scritto \\n, il + e il - di un diff."""
+    a = m.start()
+    if text[a - 1:a] == "\\":
+        esc = _ESCAPED.match(text, a)
+        a = esc.end() if esc else a
+    while text[a] in "+-.":
+        a += 1
+    if _LINE_NUMBER.match(text, a) and (text[text.index("@", a) - 1] == "-" or text[m.end():m.end() + 1] == "("
+                                        or "sed " in text[max(0, a - 80):a]):
+        return None             # «37-@pytest.fixture» di grep, «89i@app.route(» di sed
+    return (a, text[a:m.end()]) if text[a] != "@" and _real_email(text, a, text[a:m.end()], m.group(1)) else None
+
+
+def _real_email(text: str, start: int, found: str, domain: str) -> bool:
+    user = found[:-len(domain) - 1].lower()
     labels = domain.split(".")
     if not (labels[-1].islower() or labels[-1].isupper()) or (len(labels[-2]) == 1 and domain.lower() != "x.com"):
         return False        # «cache@v3.When»: il punto di una frase
     if user == "git" or user in _OFFICE or _FAKE_USER.fullmatch(user) or _FAKE_DOMAIN.search(domain.lower()):
         return False
-    return not re.search(r"://[^\s/?]*$", text[max(0, m.start() - 80):m.start()])      # utente:password@host di un indirizzo
+    return not re.search(r"://[^\s/?]*$", text[max(0, start - 80):start])      # utente:password@host di un indirizzo
 
 
 def _real_phone(text: str, m) -> bool:
@@ -271,9 +317,9 @@ def find_personal(text: str) -> list:
     """[(tipo, testo trovato)], senza sovrapposizioni."""
     found = []
     if "@" in text:
-        found += [("email", m.start(), m.group()) for m in _EMAIL.finditer(text) if _real_email(text, m)]
+        found += [("email", *x) for x in (_email(text, m) for m in _EMAIL.finditer(text)) if x]
     for m in _CF.finditer(text):
-        if _cf_ok(m.group()):
+        if re.search(r"\d", m.group()) and _cf_ok(m.group()):      # solo lettere: una parola composta
             found.append(("cf", m.start(), m.group()))
     for m in _IBAN.finditer(text):
         s = _iban(m.group())
@@ -292,6 +338,32 @@ def find_personal(text: str) -> list:
             taken.append((a, a + len(s)))
             out.append((kind, s))
     return out
+
+
+# tutto cio' che find_secrets e find_personal possono trovare contiene almeno uno di questi pezzi: gli altri testi si saltano
+MAYBE = (r"@|\d(?:[ ./()-]{0,3}\d){8}|[A-Z]{2}\d{2} ?[A-Z0-9]|(?i:[A-Z]{6}[0-9LMNP-V]{2}[A-EHLMPR-T][0-9LMNP-V]{2}[A-Z][0-9LMNP-V]{3}[A-Z])"
+         r"|sk-|k_live_|gh[opsur]_|github_pat_|hf_|xox|AIza|PRIVATE KEY|A[KS]IA")
+_MAYBE = re.compile(MAYBE)
+
+
+def inspect_text(value, sure: bool = False) -> list:
+    """[(tipo, None, descrizione, testo da evidenziare, codice)]: chiavi e dati personali fuori dalle conversazioni.
+
+    sure: il testo contiene gia' almeno un pezzo di MAYBE."""
+    out = []
+    for s in _strings(value):
+        if sure or _MAYBE.search(s):
+            for x in _leaks(s):
+                if (x := (x[0], None, *x[1:], x[0])) not in out:
+                    out.append(x)
+    return out
+
+
+def _leaks(s: str) -> list:
+    """[(tipo, descrizione, testo trovato)]"""
+    return [("secret", tr("Possibile chiave privata") if service == "private key"
+             else tr("Possibile chiave {0}: {1}", service, hit[:6] + "…"), hit) for service, hit in find_secrets(s)] \
+        + [("personal", _personal_detail(kind, hit), hit) for kind, hit in find_personal(s)]
 
 
 def _masked(kind: str, s: str) -> str:
@@ -347,11 +419,8 @@ def inspect_chat(value, column: str = "") -> list:
         rk, ck = message_keys(m)
         raw, content = m.get(rk), m.get(ck)
         for s in _strings({k: v for k, v in m.items() if k != rk}):
-            for service, hit in find_secrets(s):
-                add("secret", "secret", i, tr("Possibile chiave privata") if service == "private key"
-                    else tr("Possibile chiave {0}: {1}", service, hit[:6] + "…"), hit)
-            for kind, hit in find_personal(s):
-                add("personal", "personal", i, _personal_detail(kind, hit), hit)
+            for kind, detail, hit in _leaks(s):
+                add(kind, kind, i, detail, hit)
         if not isinstance(raw, str):
             add("format", "no_role", i, tr("Il messaggio non ha un ruolo"))
             order_ok = False
@@ -394,6 +463,12 @@ def inspect_chat(value, column: str = "") -> list:
                 add("roles", "starts_assistant", i, tr("La conversazione inizia con «{0}» invece che con l'utente", raw))
         listed = bool(calls)
         in_text = role == "assistant" and not calls and (_part_call(content) or bool(_TEXT_CALL.search(_text(content))))
+        for block, v in _text_calls(_text(content)) if in_text else ():
+            fns = v if isinstance(v, list) else [v]
+            if v is None:
+                add("tools", "tool_bad_json", i, tr("La chiamata scritta tra <tool_call> e </tool_call> non è JSON valido"), block)
+            elif not all(map(_named, fns)):
+                add("tools", "tool_no_name", i, tr("Chiamata senza il nome della funzione"), block)
         for cid, fn, args in calls:
             if not isinstance(fn, str) or not fn.strip():
                 add("tools", "tool_no_name", i, tr("Chiamata senza il nome della funzione"))
@@ -537,6 +612,35 @@ def _cells(store, cols, ids, progress: Optional[Callable[[int, int], None]] = No
             progress(min(a + BATCH, len(ids)), len(ids))
 
 
+def _has_text(t: pa.DataType) -> bool:
+    t = core.storage(t)
+    if pa.types.is_dictionary(t) or pa.types.is_map(t) or core.is_list_like(t):
+        kids = [t.value_type] if not pa.types.is_map(t) else [t.key_type, t.item_type]
+        return any(map(_has_text, kids))
+    if pa.types.is_struct(t):
+        return any(_has_text(t.field(i).type) for i in range(t.num_fields))
+    return core.is_string(t)
+
+
+def scan_texts(arr) -> list:
+    """[(posizione, problemi)] di una colonna qualsiasi. Un testo ripetuto, come una categoria, si guarda una volta sola."""
+    plain = core.is_string(core.storage(arr.type)) or pa.types.is_dictionary(core.storage(arr.type))
+    texts = core.string_array(arr)
+    texts = texts.combine_chunks() if isinstance(texts, pa.ChunkedArray) else texts
+    enc = pc.dictionary_encode(texts)
+    names = enc.dictionary
+    hits = {}
+    for k in np.nonzero(pc.match_substring_regex(names, MAYBE).to_numpy(zero_copy_only=False))[0]:
+        s = names[int(k)].as_py()
+        found = inspect_text(s if plain else _loads(s), plain)
+        if found:
+            hits[int(k)] = found
+    if not hits:
+        return []
+    codes = enc.indices.fill_null(-1).to_numpy(zero_copy_only=False)
+    return [(int(i), hits[int(codes[i])]) for i in np.nonzero(np.isin(codes, list(hits)))[0]]
+
+
 def looks_like(store: core.DataStore) -> tuple:
     """(contiene conversazioni, contiene embedding), da un campione: e' chiesto a ogni apertura."""
     n = len(store.rows)
@@ -563,7 +667,8 @@ class Checker:
         self.prompts = {c.key for c in cols if any(n.lower() in REPLIES for c2, n in zip(store.columns, known) if c2.key != c.key)
                         and _stops_early(store, c)}
         self.dims = vector_columns(store)
-        self.keys = self.chats + list(self.dims)
+        self.texts = [c.key for c in store.columns if c.key not in self.chats and _has_text(c.type)]
+        self.keys = self.chats + list(self.dims) + self.texts
 
     def run(self, ids=None, progress=None) -> dict:
         """{(riga, colonna): [Issue]} per le sole celle con problemi."""
@@ -579,6 +684,21 @@ class Checker:
                 part = ids[a:a + BATCH]
                 for i, detail, code in check_vectors(self.store.values(c, part), dim):
                     out.setdefault((int(part[i]), key), []).append(Issue(int(part[i]), key, "vector", None, detail, code=code))
+        texts = [c for c in (self.store.col(k) for k in self.texts) if c is not None]
+        steps, done = len(texts) + bool(cols), 0        # l'avanzamento conta le colonne: prima i testi, poi le conversazioni
+        for c in texts:
+            for a in range(0, len(ids), TEXT_BATCH):
+                part = ids[a:a + TEXT_BATCH]
+                for i, found in scan_texts(self.store.values(c, part)):
+                    out[int(part[i]), c.key] = [Issue(int(part[i]), c.key, *x) for x in found]
+                if progress:
+                    progress(done * len(ids) + min(a + TEXT_BATCH, len(ids)), steps * len(ids))
+            done += 1
+        if progress:
+            outer = progress
+
+            def progress(i, n):
+                outer(done * n + i, steps * n)
         for rid, c, value, text in _cells(self.store, cols, ids if cols else ids[:0], progress):
             if value is None and text is not None and text.strip():
                 value = text                    # non e' JSON: segnalato come formato non valido

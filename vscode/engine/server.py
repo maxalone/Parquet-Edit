@@ -33,7 +33,7 @@ class Server:
         if method == "language":
             i18n.set_language(p["language"])
             if self.doc:
-                self.doc.check(progress=self.progress)      # i dettagli dei problemi sono testi tradotti
+                self.doc.language(self.progress)
             return texts.strings()
         if method == "open":
             self.doc = open_doc(p["path"], p.get("backup"), bool(p.get("allow_large")), self.progress)
@@ -41,9 +41,7 @@ class Server:
         if self.doc is None:
             raise EngineError(texts.t("not_open"))
         if method == "check":
-            self.doc.ignored.clear()
-            self.doc.quiet.clear()
-            self.doc.check(progress=self.progress)
+            self.doc.recheck(self.progress)
             return self.doc.state()
         if method == "compare":
             self.doc.compare(p["path"], self.progress)
@@ -51,6 +49,8 @@ class Server:
         if method in ("undo", "redo", "delete", "delete_duplicates", "apply", "ignore", "save", "save_as"):
             extra = getattr(self.doc, method)(**p)
             return {**self.doc.state(), **(extra or {})}
+        if method == "report":
+            return self.doc.report(p.get("format", "html"), p.get("program", "Parquet Edit"), self.progress)
         if method == "duplicates":
             return self.doc.duplicates(p.get("keys"), self.progress)
         if method in ("guide", "state", "conversation", "propose", "snapshot"):

@@ -194,13 +194,13 @@ def test_fixing_removes_the_issue_and_undo_brings_it_back(chats, monkeypatch):
 def test_delete_ignore_and_structural_changes(chats):
     w = chats
     w.issues._select(2)
-    w.issues.b_delete.click()
+    w.a_del_issue.trigger()
     assert listed(w) == ALL[:2] and len(w.store.rows) == 4
     w.undo.undo()
     assert listed(w) == ALL
     w.issues._select(0)
     w.issues.ignore()
-    assert listed(w) == ALL[1:] and "Ignorati: 1" in w.issues.summary.text()
+    assert listed(w) == ALL[1:] and w.issues.tiles.numbers[3].text() == "1"
     w.check_chats()
     assert listed(w) == ALL
     w.view.selectRow(1)
@@ -209,7 +209,7 @@ def test_delete_ignore_and_structural_changes(chats):
     w.undo.undo()
     assert listed(w) == ALL
     w.delete_column(1)
-    assert listed(w) == [] and w.issues.stale and "Ricontrolla" in w.issues.summary.text()
+    assert listed(w) == [] and w.issues.stale and "Controlla tutto" in w.issues.summary.text()
     w.undo.undo()
     assert listed(w) == ALL and not w.issues.stale
     w.open_path(w.path, ask=False)
@@ -220,7 +220,7 @@ def test_read_only_table_cannot_be_fixed(chats):
     w = chats
     w.store.read_only = "Delta"
     w.issues.refresh()
-    assert not w.issues.b_fix.isEnabled() and not w.issues.b_delete.isEnabled()
+    assert not w.issues.b_fix.isEnabled() and not w.a_del_issue.isEnabled()
     w.fix_issue(w.issues.current())
     assert w.undo.isClean()
 
@@ -289,11 +289,10 @@ def test_cell_dialog_keeps_special_spaces_and_line_ends(app):          # noqa: F
     assert d.result_arr[0].as_py() == ["a\u00a0b\u2029c"]
 
 
-def test_nothing_to_check(win, monkeypatch):                          # noqa: F811
-    seen = []
-    monkeypatch.setattr(ui.QMessageBox, "information", lambda *a: seen.append(a[-1]))
+def test_a_table_without_conversations_is_checked_too(win):           # noqa: F811
     win.check_chats()
-    assert len(seen) == 1 and not win.issues.isVisible()
+    assert win.issues.isVisible() and not win.issues.checker.chats
+    assert set(win.issues.skipped()) == {"roles", "empty", "answer", "tools", "vector", "overlap"}
 
 
 def test_marked_text_is_still_escaped():
@@ -318,7 +317,7 @@ def test_role_and_text_conversations():
 
 def test_a_problem_of_the_whole_file_is_listed_once(win, tmp_path):   # noqa: F811
     p = str(tmp_path / "many.parquet")
-    pq.write_table(pa.table({"m": [[A("ciao"), U("q"), A("r")]] * 30 + [[U("q"), A("")]] * 2}), p)
+    pq.write_table(pa.table({"m": [[A("ciao"), U(f"q{i}"), A("r")] for i in range(30)] + [[U("q"), A("")], [U("w"), A("")]]}), p)
     win.open_path(p, ask=False)
     win.check_chats()
     panel = win.issues

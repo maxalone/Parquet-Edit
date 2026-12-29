@@ -3,16 +3,16 @@ nei JSONL si riscrive solo il campo corretto e ogni altro byte del file resta co
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
-from collections import Counter
 from typing import Optional
 
 import numpy as np
 import pyarrow as pa
 
-from pqedit import chatcheck, core, guide, i18n, jsonl, quality, safety
+from pqedit import audit, chatcheck, core, guide, i18n, jsonl, quality, safety
 from pqedit.chatcheck import Issue, inspect_chat, kind_label, message_keys
 from pqedit.fmt import fmt_bytes, fmt_int
 from pqedit.i18n import tr
@@ -167,20 +167,80 @@ class Doc:
         self.done: list = []
         self.mark = None                # l'ultima modifica compresa nel file salvato
         self.recovered = False
+        self.tally, self.tab, self.copies = audit.Tally(), audit.Table(), audit.Copies({}, list)
+        self.origin: Optional[audit.Origin] = None      # il file com'era all'apertura; None = non si sa
 
-    # da definire: chat_keys, name, order, original, _scan, _set, _delete, save, save_as, snapshot
+    # da definire: chat_keys, names, order, numbers, original, _scan, _table, _marks, _compare, _set, _delete, save, save_as, snapshot
 
     def check(self, progress=None):
-        self.found = self._scan(None, progress)
+        """Tutti i controlli. Ignorati e conteggi restano."""
+        self.found = self._scan(None, progress and (lambda i, n: progress(3 * i, 4 * n)))
+        self.tab = self._table(progress and (lambda i, n: progress(3 * n + i, 4 * n)))
+        self.copies = audit.Copies(self.tab.copies, self._marks, self.copies, set(int(r) for r in self.order()))
+        self._see()
+
+    def recheck(self, progress=None):
+        """«Controlla tutto»: tornano anche le segnalazioni ignorate."""
+        self.ignored.clear()
+        self.quiet.clear()
+        self.check(progress)
 
     def compare(self, path: str, progress=None):
         self.reference = chatcheck.Reference.load(path, progress)
         self.check(progress)
 
+    def language(self, progress=None):
+        """I dettagli dei problemi sono testi tradotti e fanno parte della loro identita': conteggi e ignorati li seguono."""
+        old = self.present()
+        self.check(progress)
+        new = self.present()
+        if len(old) == len(new):
+            to = {a.ident(): b.ident() for a, b in zip(old, new)}
+            for a, b in to.items():
+                if a != b and a in self.tally.known:
+                    self.tally.known[b] = self.tally.known.pop(a)
+            self.ignored = {to.get(i, i) for i in self.ignored}
+
+    def present(self) -> list:
+        """Tutti i problemi che ci sono adesso, anche quelli ignorati, nell'ordine del file."""
+        order = self.order()
+        pos = {int(r): i for i, r in enumerate(order)}
+        found = self.found
+        if self.copies.was:
+            found = {**found, **audit.copy_issues(self.copies.now(pos), self.numbers(order).__getitem__)}
+        return [i for _, _, c in sorted((pos[r], k, (r, k)) for r, k in found if r in pos) for i in found[c]]
+
+    def _see(self):
+        self.tally.see(self.present(), self.names())
+
+    def outcomes(self, present: list) -> list:
+        return self.tally.outcomes(present, lambda ident, code: ident in self.ignored or (code, ident[1]) in self.quiet,
+                                   set(int(r) for r in self.order()))
+
+    def skipped(self) -> dict:
+        return audit.not_run(bool(self.chat_keys()), bool(self.vector_keys()), bool(self.reference))
+
+    def name(self, key: int) -> str:
+        return tr("(riga intera)") if key == LINE else self.names()[key]
+
+    def is_dirty(self) -> bool:
+        return self.recovered or self._last() is not self.mark
+
+    def report(self, format: str = "html", program: str = "Parquet Edit", progress=None) -> dict:
+        """Il report del file salvato, come testo: dove scriverlo lo decide chi usa il plugin."""
+        if self.is_dirty():
+            raise EngineError(tr("Prima salva il file: il report descrive il file salvato."), "dirty")
+        if safety.stamp(self.path) != tuple(self.stamp):
+            raise EngineError(tr("Il file è cambiato dopo il salvataggio: salvalo di nuovo e rifai il report."), "changed")
+        self.check(progress)
+        r = self._report(self.outcomes(self.present()), self.skipped(), program, progress)
+        ext = "json" if format == "json" else "html"
+        return {"name": f"{os.path.splitext(os.path.basename(self.path))[0]}-report.{ext}", "text": audit.to_json(r) if ext == "json" else audit.to_html(r)}
+
     def issues(self) -> list:
-        pos = {int(r): i for i, r in enumerate(self.order())}
-        cells = sorted((pos[r], k, (r, k)) for r, k in self.found if r in pos)
-        issues = [i for _, _, c in cells for i in self.found[c]]
+        order = self.order()
+        pos, issues = {int(r): i for i, r in enumerate(order)}, self.present()
+        self.everything = issues
         self.common = chatcheck.common_issues(issues, len(pos))
         out, shown, self.touched = [], set(), set()
         for i in issues:
@@ -198,21 +258,23 @@ class Doc:
     def state(self, kind: Optional[str] = None, limit: int = PAGE) -> dict:
         issues, order = self.issues(), self.order()
         number = self.numbers(order)
-        count = Counter(i.kind for i in issues)
+        count, skipped = audit.totals(self.outcomes(self.everything)), self.skipped()
         shown = [i for i in issues if kind in (None, "", i.kind)]
-        out = tr("Problemi: {0}, in {1} righe su {2}.", fmt_int(len(issues)), fmt_int(len(self.touched)),
-                 fmt_int(len(order))) if issues else tr("Nessun problema trovato dai controlli.")
-        hidden = len(self.ignored) + len(self.quiet)
-        if hidden:
-            out += " " + tr("Ignorati: {0}.", fmt_int(hidden))
+        out = tr("Righe con problemi: {0} su {1}.", fmt_int(len(self.touched)), fmt_int(len(order))) if issues \
+            else tr("Nessun problema trovato dai controlli.")
         if self.reference:
             out += " " + tr("Confronto con «{0}».", self.reference.name)
         return {"name": os.path.basename(self.path), "summary": out, "total": len(shown),
-                "kinds": [["", tr("Tutti ({0})", fmt_int(len(issues)))]] +
-                         [[k, f"{kind_label(k)} ({fmt_int(count[k])})"] for k in chatcheck.KINDS if count[k] or k == kind],
-                "nothing": not self.checkable(), "compare": bool(self.chat_keys()),
+                "counts": [fmt_int(n) for n in count[""]],
+                # [tipo, nome, trovati, rimasti, si puo' scegliere, spiegazione]
+                "kinds": [["", tr("Tutti i problemi"), fmt_int(count[""][0]), fmt_int(count[""][4]), True, ""]]
+                         + [[k, kind_label(k), tr("non eseguito"), "", False, skipped[k]] if k in skipped and not count[k][0]
+                            else [k, kind_label(k), fmt_int(count[k][0]), fmt_int(count[k][4]), count[k][0] > 0, ""] for k in audit.KINDS]
+                         + [["empty_cells", tr("Celle vuote"), fmt_int(sum(n for _, n in self.tab.empty)), "", False, "\n".join(
+                             [tr("Da sapere: non sono contate come problemi."), *(f"{n}: {fmt_int(c)}" for n, c in self.tab.empty[:20])])]],
+                "compare": bool(self.chat_keys()),
                 "read_only": t("read_only", self.read_only) if self.read_only else "",
-                "can_undo": bool(self.done), "dirty": self.recovered or self._last() is not self.mark, "stamp": text_stamp(self.stamp),
+                "can_undo": bool(self.done), "dirty": self.is_dirty(), "stamp": text_stamp(self.stamp),
                 "issues": [{"row": i.row_id, "number": fmt_int(number[i.row_id]), "key": i.col_key, "column": self.name(i.col_key),
                             "kind": i.kind, "label": kind_label(i.kind), "message": i.message, "detail": i.detail,
                             "find": i.find, "code": i.code, "same": self._same(i, len(order))} for i in shown[:limit]]}
@@ -229,7 +291,15 @@ class Doc:
     def conversation(self, row: int, key: int, code: str = "", detail: str = "", find: str = "",
                      message: Optional[int] = None) -> dict:
         self._present(row)
+        if code == "duplicate":         # si vede la riga; correggerla non ha senso, si elimina o si ignora
+            return {"explain": guide.explain(code), "inside": guide.explain(code, inside=True), "example": guide.example(code),
+                    "editable": False, "propose": None, "raw": self._row_text(row)}
         value, text = self._value(row, key)
+        if key in self.text_keys():
+            plan = guide.propose_text(text or "", self._nested(row, key), code, find)
+            return {"explain": guide.explain(code), "inside": guide.explain(code, inside=True), "example": guide.example(code),
+                    "editable": not self.read_only and text is not None, "raw": text or "", "propose": plan[0] if plan else None,
+                    "text": plan[1] if plan else None}
         chat = isinstance(value, list) and bool(value) and all(isinstance(m, dict) for m in value)
         out = {"explain": guide.explain(code), "inside": guide.explain(code, inside=True), "example": guide.example(code),
                "editable": not self.read_only and not code.startswith(("vector", "overlap")), "propose": None}
@@ -242,6 +312,10 @@ class Doc:
             return {**out, "raw": None if empty else (text or ""), "starter": [show_message(m) for m in self._starter(key)] if empty else None}
         plan = guide.propose(value, self.name(key), code, detail, find, message)
         return {**out, "messages": [show_message(m) for m in value], "propose": plan.label if plan else None}
+
+    def _row_text(self, row: int) -> str:
+        cells = ((n, self.original(row, k)) for k, n in self.names().items())
+        return "\n".join(f"{n}: {x if len(x) <= 2000 else x[:2000] + '…'}" for n, x in cells if x)
 
     def _starter(self, key: int) -> list:
         """Due messaggi vuoti con gli stessi nomi di campo delle altre righe."""
@@ -281,8 +355,12 @@ class Doc:
                                        and m[message_keys(m)[0]].strip() for m in messages):
                 raise EngineError(tr("Scegli il ruolo del messaggio."))
             text = dump_like(messages, old)
-        elif text == self.original(row, key):
-            return {"changed": False}
+        else:
+            old = self.original(row, key)
+            if key != LINE and old and "\r\n" in old and "\n" not in old.replace("\r\n", ""):     # una textarea cambia i fine riga
+                text = text.replace("\r\n", "\n").replace("\n", "\r\n")
+            if text == old:
+                return {"changed": False}
         self._push(self._set(row, key, text), [row])
         return {"changed": True}
 
@@ -349,11 +427,12 @@ class Doc:
         return {"intro": guide.INTRO[i18n.language()], "topics": [[*guide.explain(c), guide.example(c)] for c in guide.TEXTS]}
 
     def ignore(self, row: int, key: int, kind: str, detail: str, find: str = ""):
-        code = next((i.code for i in self.found.get((row, key), ()) if i.ident() == (row, key, kind, detail, find)), "")
+        want = chatcheck.Issue(row, key, kind, None, detail, find).ident()
+        code = next((i.code for i in self.present() if i.ident() == want), "")
         if (code, key) in self.common:
             self.quiet.add((code, key))
         else:
-            self.ignored.add((row, key, kind, detail, find))
+            self.ignored.add(want)
 
     def _push(self, change, rows: list):
         change.apply()
@@ -390,6 +469,8 @@ class Doc:
         back = [int(r) for r in self.order() if int(r) in gone]
         if back:
             self.found.update(self._scan(back))
+            self.copies.touch(back)
+        self._see()
 
     def _put(self, row, key, text):
         return self._set(row, key, text)
@@ -398,7 +479,7 @@ class Doc:
         """Il documento letto da una copia di recupero torna a essere quello in path."""
         if stamp != text_stamp(safety.stamp(path)):
             raise EngineError(t("backup_stale"), "stale")
-        self.path, self.whole = path, True
+        self.path, self.whole, self.origin = path, True, None       # di quella copia non si sa da quali righe viene
         self._adopt(path, tuple(int(x) for x in stamp))
 
     def restore(self, backup: dict):
@@ -409,6 +490,7 @@ class Doc:
             self._put(order[pos], key, text).apply()
         if backup["deleted"]:
             self._delete([order[pos] for pos in backup["deleted"]]).apply()
+        self._rescan([order[pos] for pos in {*(c[0] for c in backup["cells"]), *backup["deleted"]}])
 
 
 # ------------------------------------------------------------------ Parquet
@@ -420,6 +502,7 @@ class ParquetDoc(Doc):
         self.store = core.DataStore.load(path, progress)
         self.read_only = self.store.read_only
         self.checker = chatcheck.Checker(self.store)
+        self.origin = audit.Origin.of(self.store)
         self._mark_saved()
 
     @property
@@ -434,14 +517,29 @@ class ParquetDoc(Doc):
         self.base = self.store.rows.copy()
         self.saved = {k: dict(v) for k, v in self.store.edits.items()}
 
-    def checkable(self):
-        return bool(self.checker.keys)
-
     def chat_keys(self):
         return self.checker.chats
 
-    def name(self, key):
-        return self.store.col(key).name
+    def vector_keys(self):
+        return self.checker.dims
+
+    def text_keys(self):
+        return self.checker.texts
+
+    def names(self):
+        return {c.key: c.name for c in self.store.columns}
+
+    def _nested(self, row, key):
+        return not core.is_string(core.storage(self.store.col(key).type)) and not pa.types.is_dictionary(core.storage(self.store.col(key).type))
+
+    def _table(self, progress=None):
+        return audit.table(self.store, self.checker.chats, progress)
+
+    def _marks(self, rows):
+        return audit.reader(self.store, self.tab.without)(rows)
+
+    def _report(self, outcomes, skipped, program, progress):
+        return audit.store_report(self.store, self.path, self.origin, outcomes, skipped, self.tab, program, progress)
 
     def order(self):
         return self.store.rows
@@ -535,31 +633,70 @@ class JsonlDoc(Doc):
             self.lines[0] = self.lines[0][3:]
         self.stamp, self.backed_up = before, False
         self.base = list(self.lines)
-        self._detect()
+        self.start = {r: i for i, r in enumerate(self.order())}         # riga -> posizione nel file di partenza
+        self.origin = audit.Origin(path, before, True)
+        self.fields, self.chats, self.dims, self.prompts, self.texts = [], [], {}, set(), []
 
     def _adopt(self, path, stamp):
         self.stamp = stamp
 
-    def _detect(self):
-        """Colonne di conversazioni e di embedding, con le stesse regole di Parquet Edit."""
-        objs = [o for o in (self._object(r)[0] for r in self.order()) if o is not None]
-        self.fields, self.chats, self.dims, self.prompts = [], [], {}, set()
-        if not objs:
-            return
-        self.fields = jsonl._field_names(objs)
+    def _load(self) -> tuple:
+        """(righe leggibili, le stesse righe come tabella): il numero di una colonna resta sempre lo stesso."""
+        rows, objs = [], []
+        for r in self.order():
+            o = self._object(r)[0]
+            if o is not None:
+                rows.append(r)
+                objs.append(o)
+        self.fields += [n for n in jsonl._field_names(objs) if n not in self.fields]
         table = pa.table([jsonl._infer([o.get(n) for o in objs])[0] for n in self.fields],
                          names=[str(i) for i in range(len(self.fields))])
-        found = chatcheck.Checker(core.DataStore.from_table(table), names=self.fields)
-        self.chats, self.dims, self.prompts = found.chats, found.dims, found.prompts
+        return np.asarray(rows, dtype=np.int64), core.DataStore.from_table(table)
 
-    def checkable(self):
-        return bool(self.chats or self.dims or any(k == LINE for _, k in self.found))
+    def check(self, progress=None):
+        """Colonne di conversazioni, di embedding e di testo, con le stesse regole di Parquet Edit."""
+        self.loaded = self._load()
+        try:
+            found = chatcheck.Checker(self.loaded[1], names=self.fields)
+            self.chats, self.dims, self.prompts, self.texts = found.chats, found.dims, found.prompts, found.texts
+            super().check(progress)
+        finally:
+            del self.loaded             # occupa memoria quanto il file
 
     def chat_keys(self):
         return self.chats
 
-    def name(self, key):
-        return tr("(riga intera)") if key == LINE else self.fields[key]
+    def vector_keys(self):
+        return self.dims
+
+    def text_keys(self):
+        return self.texts
+
+    def names(self):
+        return dict(enumerate(self.fields))
+
+    def _nested(self, row, key):
+        return not isinstance((self._object(row)[0] or {}).get(self.fields[key]), str)
+
+    def _table(self, progress=None):
+        ids, store = self.loaded
+        tab = audit.table(store, self.chats, progress)
+        return audit.Table({int(ids[r]): int(ids[f]) for r, f in tab.copies.items()}, [self.fields[int(n)] for n in tab.without],
+                           [(self.fields[int(n)], c) for n, c in tab.empty])
+
+    def _marks(self, rows):
+        names = [n for n in self.fields if n not in self.tab.without]
+        objs = (self._object(r)[0] for r in rows)
+        return [None if o is None else hashlib.blake2b(json.dumps([o.get(n) for n in names], sort_keys=True).encode(), digest_size=16).digest()
+                for o in objs]
+
+    def _report(self, outcomes, skipped, program, progress):
+        before, why = audit.missing(self.origin, True)
+        diff = None
+        if before:
+            order = np.array([self.start.get(r, -1) for r in self.order()], dtype=np.int64)
+            diff = audit.compare_jsonl(before, self.path, order, progress)
+        return audit.report(self.path, outcomes, skipped, self.tab, diff, before, why, self.names(), lambda r: r + 1, len(self.lines), program)
 
     def order(self):
         return [i for i, b in enumerate(self.lines) if b is not None and b.strip()]
@@ -599,7 +736,14 @@ class JsonlDoc(Doc):
         return text[a:b]
 
     def _scan(self, rows, progress=None):
-        rows, out = self.order() if rows is None else rows, {}
+        out = {}
+        if self.texts and rows is None:
+            self._scan_texts(*self.loaded, out)
+        elif self.texts:
+            ids, objs = zip(*[(r, o) for r in rows if (o := self._object(r)[0]) is not None] or [((), ())])
+            cols = [jsonl._infer([o.get(n) for o in objs])[0] if i in self.texts else pa.nulls(len(objs)) for i, n in enumerate(self.fields)]
+            self._scan_texts(ids, core.DataStore.from_table(pa.table(cols, names=[str(i) for i in range(len(cols))])), out) if objs else None
+        rows = self.order() if rows is None else rows
         vectors = {k: [] for k in self.dims}
         for n, row in enumerate(rows):
             o, err = self._object(row)
@@ -630,6 +774,11 @@ class JsonlDoc(Doc):
                 row = good[i][0]
                 out.setdefault((row, key), []).append(Issue(row, key, "vector", None, detail, code=code))
         return out
+
+    def _scan_texts(self, ids, store, out: dict):
+        for key in self.texts:
+            for i, found in chatcheck.scan_texts(store.values(store.col(key), store.rows)):
+                out[int(ids[i]), key] = [Issue(int(ids[i]), key, *x) for x in found]
 
     def _set(self, row, key, text):
         line = self._text(row)
@@ -680,16 +829,8 @@ class JsonlDoc(Doc):
 
     def _analyze(self, keys, progress=None):
         """Il controllo di Parquet Edit sulle righe leggibili; i numeri di riga tornano quelli del file."""
-        rows, objs = [], []
-        for r in self.order():
-            o = self._object(r)[0]
-            if o is not None:
-                rows.append(r)
-                objs.append(o)
-        self.fields += [n for n in jsonl._field_names(objs) if n not in self.fields]
-        table = pa.table([jsonl._infer([o.get(n) for o in objs])[0] for n in self.fields],
-                         names=[str(i) for i in range(len(self.fields))])
-        rep, ids = quality.analyze(core.DataStore.from_table(table), keys, progress), np.asarray(rows, dtype=np.int64)
+        ids, store = self._load()
+        rep = quality.analyze(store, keys, progress)
         for c in rep.columns:
             c.name = self.fields[c.key]
         rep.extra_ids, rep.first_ids = ids[rep.extra_ids], ids[rep.first_ids]
@@ -764,8 +905,8 @@ def open_doc(path: str, backup: Optional[dict] = None, allow_large: bool = False
     doc = kind(copy or path, allow_large, progress)
     if copy:
         doc.adopt(path, backup["stamp"])
-    elif backup:
-        doc.restore(backup)
-    doc.recovered = bool(backup)
     doc.check(progress)
+    if backup and not copy:
+        doc.restore(backup)             # dopo il controllo: cosi' si contano anche i problemi gia' corretti prima dell'interruzione
+    doc.recovered = bool(backup)
     return doc

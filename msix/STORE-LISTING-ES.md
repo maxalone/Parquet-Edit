@@ -4,15 +4,20 @@
 Comprueba y corrige datasets para IA: encuentra problemas en conversaciones y embeddings de archivos Parquet y JSONL, y edítalos en una cuadrícula.
 
 ## Descripción
-Parquet Edit comprueba y corrige los datasets que se usan para entrenar y evaluar modelos de IA. Abre archivos Parquet y JSONL en una cuadrícula, enumera las incidencias de conversaciones y embeddings y explica cada una. Todo ocurre en tu ordenador: los datos no se envían.
+Parquet Edit comprueba y corrige los datasets que se usan para entrenar y evaluar modelos de IA. Abre archivos Parquet y JSONL en una cuadrícula, enumera las incidencias y explica cada una. Todo ocurre en tu ordenador: los datos no se envían.
 
 COMPROBACIÓN DE DATASETS
 - Conversaciones en los formatos role/content, role/text y from/value: roles desconocidos o fuera de orden, mensajes vacíos, falta de la respuesta final
-- Llamadas a herramientas incompletas: sin respuesta, sin nombre o con argumentos no válidos
-- Posibles claves de acceso y datos personales: correos electrónicos, teléfonos, códigos fiscales italianos, IBAN, tarjetas
+- Llamadas a herramientas incompletas: sin respuesta, sin nombre, con argumentos no válidos o JSON ilegible
+- Posibles claves de acceso y datos personales en todas las columnas de texto: correos electrónicos, teléfonos, códigos fiscales italianos, IBAN, tarjetas
 - Embeddings: vectores a cero, valores ausentes o no válidos, dimensiones distintas
 - Duplicados entre dos archivos, por ejemplo entrenamiento y prueba
 - Filas duplicadas, valores vacíos y longitud de los textos
+
+INFORME
+- Después de guardar, una página HTML o un archivo JSON con las incidencias encontradas, corregidas y pendientes
+- Compara el archivo original con el guardado e indica qué ha cambiado
+- Se puede compartir: no muestra los valores encontrados
 
 CORRECCIÓN
 - Un clic lleva a la conversación, en el punto de la incidencia
@@ -37,8 +42,8 @@ Interfaz en español, inglés, italiano y ruso, elegida según el idioma de Wind
 ## Palabras clave
 parquet, jsonl, dataset, LLM, embedding, csv, editor
 
-## Novedades de la 1.6.0
-Los archivos JSONL ahora se abren y se guardan directamente: Guardar reescribe el mismo archivo y solo cambia lo que has modificado. Las líneas no válidas ya no se omiten: las ves en rojo, en la tabla y en la lista de problemas, y las corriges con un doble clic. Cuando hay una corrección propuesta, ya está puesta: revísala y pulsa Aceptar. Los errores de JSON se explican en tu idioma. La recuperación tras un cierre inesperado conserva también las líneas originales de los JSONL.
+## Novedades de la 1.7.0
+Un solo botón, «Comprobar todo», hace todas las comprobaciones en cualquier archivo y cuenta las incidencias encontradas, corregidas, ignoradas y pendientes. Las claves y los datos personales ahora se buscan en todas las columnas de texto, no solo en las conversaciones. Las filas duplicadas aparecen entre las incidencias. Después de guardar, «Crear informe» prepara una página para compartir: indica qué se ha encontrado y qué ha cambiado en el archivo, sin mostrar los valores encontrados. Menos falsas alarmas: el código Python ya no se confunde con una dirección de correo.
 
 ## Enlaces
 - Sitio web (en inglés): https://parquetedit.tangram.page/en/

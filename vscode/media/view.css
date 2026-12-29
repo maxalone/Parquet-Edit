@@ -18,8 +18,23 @@ select, input, textarea { font: inherit; color: var(--vscode-input-foreground); 
 .split { flex: 1; display: flex; min-height: 0; }
 .left { width: 38%; min-width: 250px; max-width: 560px; display: flex; flex-direction: column; border-right: 1px solid var(--vscode-panel-border, #8884); }
 .tools { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 14px; }
-.tools select { flex: 1 1 100%; }
-.list { flex: 1; overflow: auto; }
+/* i colori si leggono sia sui temi chiari sia su quelli scuri */
+.tiles { display: flex; flex-wrap: wrap; gap: 8px; }
+.tile { border: 1px solid var(--vscode-panel-border, #8886); border-radius: 6px; padding: 1px 10px; white-space: nowrap; }
+.tile b { font-size: 1.35em; font-variant-numeric: tabular-nums; }
+.tile.t-fixed b, .tile.t-deleted b { color: #1b7f3b; } .tile.t-ignored b { color: #8a6100; } .tile.t-left b { color: #b3261e; }
+.vscode-dark .tile.t-fixed b, .vscode-dark .tile.t-deleted b { color: #5fcf92; } .vscode-dark .tile.t-ignored b { color: #e3b341; } .vscode-dark .tile.t-left b { color: #ff8a7d; }
+.vscode-high-contrast .tile b { color: inherit; }
+.checks { flex: 0 1 auto; max-height: 45%; overflow: auto; padding: 0 14px 8px; border-bottom: 1px solid var(--vscode-panel-border, #8884); }
+.check { display: grid; grid-template-columns: 1fr auto 5.5em; gap: 8px; width: 100%; border: 0; border-radius: 3px; background: none; color: inherit; text-align: left; padding: 1px 8px; }
+.check span + span { text-align: right; font-variant-numeric: tabular-nums; }
+.check.head { font-weight: 600; border-bottom: 1px solid var(--vscode-panel-border, #8884); }
+.check.muted { color: var(--vscode-descriptionForeground); }
+.check:disabled { opacity: .6; }
+.check:hover:not(:disabled):not(.head) { background: var(--vscode-list-hoverBackground); }
+.check.on, .check.on:hover:not(:disabled) { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); font-weight: 600; }
+.check:focus-visible { outline: 2px solid var(--vscode-focusBorder); outline-offset: -2px; }
+.list { flex: 1 1 30%; min-height: 0; overflow: auto; }
 .issue { display: block; width: 100%; text-align: left; border: 0; border-radius: 0; border-bottom: 1px solid var(--vscode-panel-border, #8883);
   background: none; color: inherit; padding: 7px 14px; }
 .issue:hover:not(:disabled) { background: var(--vscode-list-hoverBackground); }
@@ -47,4 +62,4 @@ mark { background: #e0a526; color: #000; border-radius: 2px; }
 .center { margin: auto; max-width: 640px; padding: 24px; text-align: center; }
 .center button { margin: 6px; }
 .center p { white-space: pre-wrap; overflow-wrap: anywhere; }
-@media (max-width: 720px) { .split { flex-direction: column; } .left { width: auto; max-width: none; height: 42%; border-right: 0; border-bottom: 1px solid var(--vscode-panel-border, #8884); } }
+@media (max-width: 720px) { .split { flex-direction: column; } .left { width: auto; max-width: none; height: 55%; overflow: auto; border-right: 0; border-bottom: 1px solid var(--vscode-panel-border, #8884); } .checks, .list { flex: none; max-height: none; } }

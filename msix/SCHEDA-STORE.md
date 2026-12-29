@@ -4,15 +4,20 @@
 Controlla e correggi i dataset per l'AI: trova i problemi in conversazioni ed embedding nei file Parquet e JSONL, e modificali in una griglia.
 
 ## Descrizione
-Parquet Edit controlla e corregge i dataset usati per addestrare e valutare modelli AI. Apre file Parquet e JSONL in una griglia, elenca i problemi di conversazioni ed embedding e spiega ognuno. Tutto avviene sul tuo computer: i dati non vengono inviati.
+Parquet Edit controlla e corregge i dataset usati per addestrare e valutare modelli AI. Apre file Parquet e JSONL in una griglia, elenca i problemi e spiega ognuno. Tutto avviene sul tuo computer: i dati non vengono inviati.
 
 CONTROLLO DEI DATASET
 - Conversazioni nei formati role/content, role/text e from/value: ruoli sconosciuti o fuori ordine, messaggi vuoti, risposta finale mancante
-- Chiamate a strumenti incomplete: senza risposta, senza nome, con argomenti non validi
-- Possibili chiavi di accesso e dati personali: email, telefoni, codici fiscali, IBAN, carte
+- Chiamate a strumenti incomplete: senza risposta, senza nome, con argomenti non validi o JSON illeggibile
+- Possibili chiavi di accesso e dati personali in tutte le colonne di testo: email, telefoni, codici fiscali, IBAN, carte
 - Embedding: vettori a zero, valori mancanti o non validi, dimensioni diverse
 - Doppioni tra due file, per esempio addestramento e test
 - Righe duplicate, valori vuoti e lunghezze dei testi
+
+REPORT
+- Dopo il salvataggio, una pagina HTML o un file JSON con i problemi trovati, corretti e rimasti
+- Confronta il file di partenza con quello salvato e dice che cosa è cambiato
+- Si può condividere: non mostra i valori trovati
 
 CORREZIONE
 - Un clic porta alla conversazione, nel punto del problema
@@ -37,8 +42,8 @@ Interfaccia in italiano, inglese, spagnolo e russo, scelta in base alla lingua d
 ## Parole chiave
 parquet, jsonl, dataset, LLM, embedding, csv, editor
 
-## Novità della 1.6.0
-I file JSONL ora si aprono e si salvano direttamente: Salva riscrive lo stesso file e cambia solo ciò che hai modificato. Le righe non valide non vengono più saltate: le vedi in rosso, nella griglia e nell'elenco dei problemi, e le correggi con un doppio clic. Quando c'è una correzione proposta la trovi già inserita: controlla e premi OK. Gli errori JSON sono spiegati nella tua lingua. Il recupero dopo un'interruzione conserva anche le righe originali dei JSONL.
+## Novità della 1.7.0
+Un solo pulsante, «Controlla tutto», fa tutti i controlli su qualsiasi file e conta i problemi trovati, corretti, ignorati e rimasti. Chiavi e dati personali ora si cercano in tutte le colonne di testo, non solo nelle conversazioni. Le righe duplicate compaiono tra i problemi. Dopo il salvataggio, «Crea report» prepara una pagina da condividere: dice che cosa è stato trovato e che cosa è cambiato nel file, senza mostrare i valori trovati. Meno falsi allarmi: il codice Python non è più preso per un indirizzo email.
 
 ## Categoria
 Strumenti di sviluppo
@@ -62,9 +67,9 @@ Almeno uno, PNG, minimo 1366 x 768. Usare un file di esempio senza dati personal
 
 Parquet Edit non raccoglie, non trasmette e non condivide dati personali. I file che apri vengono elaborati soltanto sul tuo computer. L'applicazione non contiene pubblicità, telemetria o sistemi di tracciamento e non richiede un account.
 
-Sul tuo computer vengono conservati: posizione della finestra, elenco dei file recenti, ultima cartella usata, preferenze e, in caso di errore, un registro nella cartella temporanea. Mentre ci sono modifiche non salvate, una copia di recupero dei dati resta in una cartella locale del tuo profilo e viene eliminata quando salvi o scarti; puoi disattivarla dalla scheda File. Al salvataggio, e quando un'esportazione JSONL sostituisce un file, viene creata una copia .bak accanto al file; puoi disattivarla dalla scheda File.
+Sul tuo computer vengono conservati: posizione della finestra, elenco dei file recenti, ultima cartella usata, preferenze e, in caso di errore, un registro nella cartella temporanea. Mentre ci sono modifiche non salvate, una copia di recupero dei dati resta in una cartella locale del tuo profilo e viene eliminata quando salvi o scarti; puoi disattivarla dalla scheda File. Al salvataggio, e quando un'esportazione JSONL sostituisce un file, viene creata una copia .bak accanto al file; puoi disattivarla dalla scheda File. «Crea report» scrive un file HTML o JSON dove scegli tu, senza i valori trovati, e non lo invia a nessuno.
 
 Il link al sito dell'autore e la pagina degli aggiornamenti si aprono solo se li selezioni: l'applicazione non controlla da sola se ci sono nuove versioni. Microsoft Store può raccogliere dati su installazioni ed errori secondo la propria informativa.
 
 Titolare e contatti: Massimo Camplone, tramite https://tangram.page
-Ultimo aggiornamento: 28 dicembre 2026
+Ultimo aggiornamento: 29 dicembre 2026

@@ -8,8 +8,8 @@ Finds and fixes problems in the conversations and embeddings of `.parquet` and `
 
 ## What it checks
 
-- **Conversations** in `role`/`content` (OpenAI), `role`/`text` and `from`/`value` (ShareGPT) format: unknown or misplaced roles, empty messages, missing final reply, incomplete tool calls, invalid JSON.
-- **Keys and personal data:** possible access keys, emails, phone numbers, Italian tax codes, IBANs, payment cards.
+- **Conversations** in `role`/`content` (OpenAI), `role`/`text` and `from`/`value` (ShareGPT) format: unknown or misplaced roles, empty messages, missing final reply, incomplete or unreadable tool calls, invalid JSON.
+- **Keys and personal data:** possible access keys, emails, phone numbers, Italian tax codes, IBANs, payment cards, in conversations and in every other text column.
 - **Embeddings:** different sizes, missing values, all-zero vectors.
 - **Duplicates** inside a file, and between two files such as training and test.
 
@@ -27,6 +27,8 @@ Every issue comes with an explanation. Where there is only one solution, a butto
 2. If VS Code asks whether you trust the folder, the answer must be yes: the extension starts Python and writes files.
 
 **Duplicates in the same file:** press “Find duplicates in this file” and check the columns to compare. If the rows have an identifier, uncheck it: otherwise no two rows are equal. You see which rows are repeated before deleting them; the first one of each group stays, and “Undo change” brings the others back.
+
+**Report:** after saving, “Create report” writes an HTML page, or a JSON file for programs, where you choose. It says which issues were found, fixed, deleted, ignored or are left, and what changed between the file as it was when opened and the saved one, both read back from disk. You can share it: it does not contain the values found and does not point to the rows with keys or personal data. It contains the file name, the column names and the SHA-256 hashes of the two files. It is not signed. On a server, download the page to open it.
 
 **Languages:** the panel is in English, Italian, Spanish and Russian. It follows VS Code, or the choice at the top right.
 
@@ -46,7 +48,7 @@ Every issue comes with an explanation. Where there is only one solution, a butto
 
 ## Privacy
 
-The extension does not use the network, collects no data and has no telemetry. It reads the file you open and the one you choose for comparison. To find Python, it looks at the names of the environment folders in your home folder and starts the Python it finds there. It writes the file, the `.bak` and `.external.bak` copies and, while there are unsaved changes, a copy of the changed rows in the VS Code data folder on the server, readable only by your user and deleted on saving. If you install PyArrow with the suggested command, `pip` downloads it from PyPI. VS Code, code-server and the extension catalogs have their own policies. [Full privacy notice](https://parquetedit.tangram.page/en/privacy.html).
+The extension does not use the network, collects no data and has no telemetry. It reads the file you open and the one you choose for comparison. To find Python, it looks at the names of the environment folders in your home folder and starts the Python it finds there. It writes the file, the `.bak` and `.external.bak` copies and, while there are unsaved changes, a copy of the changed rows in the VS Code data folder on the server, readable only by your user and deleted on saving. “Create report” writes only the file you choose, and sends it to no one. If you install PyArrow with the suggested command, `pip` downloads it from PyPI. VS Code, code-server and the extension catalogs have their own policies. [Full privacy notice](https://parquetedit.tangram.page/en/privacy.html).
 
 ## Limits
 
@@ -67,8 +69,8 @@ Trova e corregge i problemi di conversazioni ed embedding nei file `.parquet` e 
 
 ## Che cosa controlla
 
-- **Conversazioni** nei formati `role`/`content` (OpenAI), `role`/`text` e `from`/`value` (ShareGPT): ruoli sconosciuti o fuori ordine, messaggi vuoti, risposta finale mancante, chiamate a strumenti incomplete, JSON non valido.
-- **Chiavi e dati personali:** possibili chiavi di accesso, email, telefoni, codici fiscali, IBAN, carte.
+- **Conversazioni** nei formati `role`/`content` (OpenAI), `role`/`text` e `from`/`value` (ShareGPT): ruoli sconosciuti o fuori ordine, messaggi vuoti, risposta finale mancante, chiamate a strumenti incomplete o non leggibili, JSON non valido.
+- **Chiavi e dati personali:** possibili chiavi di accesso, email, telefoni, codici fiscali, IBAN, carte, nelle conversazioni e in tutte le altre colonne di testo.
 - **Embedding:** dimensioni diverse, valori mancanti, vettori a zero.
 - **Doppioni** dentro un file, e tra due file come addestramento e test.
 
@@ -86,6 +88,8 @@ Ogni problema ha una spiegazione. Dove la soluzione è una sola, un pulsante la 
 2. Se VS Code chiede se ti fidi della cartella, serve il sì: il plugin avvia Python e scrive file.
 
 **Doppioni nello stesso file:** premi «Cerca doppioni in questo file» e spunta le colonne da confrontare. Se le righe hanno un identificativo, togli la spunta: altrimenti nessuna riga risulta uguale a un'altra. Vedi quali righe si ripetono prima di eliminarle; la prima di ogni gruppo resta e «Annulla modifica» riporta le altre.
+
+**Report:** dopo il salvataggio, «Crea report» scrive dove vuoi una pagina HTML, o un file JSON per i programmi. Dice quali problemi sono stati trovati, corretti, eliminati, ignorati o restano, e che cosa è cambiato tra il file com'era all'apertura e quello salvato, riletti entrambi dal disco. Si può condividere: non contiene i valori trovati e non indica le righe con chiavi o dati personali. Contiene il nome del file, i nomi delle colonne e le impronte SHA-256 dei due file. Non è firmato. Se il file è su un server, scarica la pagina per aprirla.
 
 **Lingue:** il pannello è in italiano, inglese, spagnolo e russo. Segue VS Code, oppure la scelta in alto a destra.
 
@@ -105,7 +109,7 @@ Ogni problema ha una spiegazione. Dove la soluzione è una sola, un pulsante la 
 
 ## Privacy
 
-Il plugin non usa la rete, non raccoglie dati e non ha telemetria. Legge il file che apri, e quello scelto per il confronto. Per trovare Python guarda i nomi delle cartelle degli ambienti nella tua cartella personale e avvia il Python che ci trova. Scrive il file, le copie `.bak` ed `.external.bak` e, finché ci sono modifiche non salvate, una copia delle righe modificate nella cartella dati di VS Code sul server, leggibile solo dal tuo utente e cancellata al salvataggio. Se installi PyArrow con il comando proposto, `pip` lo scarica da PyPI. VS Code, code-server e i cataloghi delle estensioni hanno le proprie regole. [Informativa completa](https://parquetedit.tangram.page/privacy.html).
+Il plugin non usa la rete, non raccoglie dati e non ha telemetria. Legge il file che apri, e quello scelto per il confronto. Per trovare Python guarda i nomi delle cartelle degli ambienti nella tua cartella personale e avvia il Python che ci trova. Scrive il file, le copie `.bak` ed `.external.bak` e, finché ci sono modifiche non salvate, una copia delle righe modificate nella cartella dati di VS Code sul server, leggibile solo dal tuo utente e cancellata al salvataggio. «Crea report» scrive solo il file che scegli e non lo invia a nessuno. Se installi PyArrow con il comando proposto, `pip` lo scarica da PyPI. VS Code, code-server e i cataloghi delle estensioni hanno le proprie regole. [Informativa completa](https://parquetedit.tangram.page/privacy.html).
 
 ## Limiti
 
