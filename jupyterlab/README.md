@@ -44,7 +44,7 @@ The extension does not connect to external services, collects no data and has no
 - Only files in the folder JupyterLab has open on the server, not remote drives such as S3.
 - There is no grid: the extension only shows rows with problems.
 
-**For developers:** `python jupyterlab/build.py` copies engine and panel from `vscode/`, then `python -m pip wheel --no-deps -w jupyterlab/dist jupyterlab` builds the package. Tests: `python -m pytest jupyterlab/tests/test_host.py` for the server part, `jupyterlab/tests/test_lab.py` in the browser.
+**For developers:** `python jupyterlab/build.py` copies engine and panel from `vscode/`, then `python -m pip wheel --no-deps -w jupyterlab/dist ./jupyterlab` builds the package. Tests: `python -m pytest jupyterlab/tests/test_host.py` for the server part, `jupyterlab/tests/test_lab.py` in the browser.
 
 ---
 
@@ -92,4 +92,4 @@ L'estensione non si collega a servizi esterni, non raccoglie dati e non ha telem
 - Solo file nella cartella che JupyterLab tiene aperta sul server, non dischi remoti come S3.
 - Non c'è una griglia: si vedono solo le righe con problemi.
 
-**Per chi sviluppa:** `python jupyterlab/build.py` copia motore e pannello da `vscode/`, poi `python -m pip wheel --no-deps -w jupyterlab/dist jupyterlab` crea il pacchetto. Prove: `python -m pytest jupyterlab/tests/test_host.py` per la parte server, `jupyterlab/tests/test_lab.py` nel browser.
+**Per chi sviluppa:** `python jupyterlab/build.py` copia motore e pannello da `vscode/`, poi `python -m pip wheel --no-deps -w jupyterlab/dist ./jupyterlab` crea il pacchetto. Prove: `python -m pytest jupyterlab/tests/test_host.py` per la parte server, `jupyterlab/tests/test_lab.py` nel browser.

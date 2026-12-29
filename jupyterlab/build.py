@@ -1,4 +1,4 @@
-"""Prepara l'estensione per JupyterLab. Uso: python jupyterlab/build.py, poi python -m pip wheel --no-deps -w jupyterlab/dist jupyterlab
+"""Prepara l'estensione per JupyterLab. Uso: python jupyterlab/build.py, poi python -m pip wheel --no-deps -w jupyterlab/dist ./jupyterlab
 
 Motore e pannello sono quelli del plugin per VS Code (vscode/), copiati senza modifiche. Il numero di versione e' di questa estensione:
 su PyPI un numero non si riusa, quindi si alza a ogni pubblicazione, anche se il motore non cambia.
