@@ -1,0 +1,9 @@
+# copiati o creati da build.py: gli originali stanno in vscode/ e pqedit/
+/parquet_edit_jupyterlab/engine/
+/parquet_edit_jupyterlab/_version.py
+/parquet_edit_jupyterlab/static/view.*
+/parquet_edit_jupyterlab/static/lab.html
+/out/
+/dist/
+/LICENSE
+/NOTICE

@@ -1,0 +1,53 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "parquet-edit-jupyterlab"
+description = "Check and fix chat datasets (JSONL, Parquet) inside JupyterLab"
+readme = "README.md"
+license = "Apache-2.0"
+keywords = ["jupyter", "jupyterlab", "jupyterlab-extension", "dataset", "parquet", "jsonl", "llm", "fine-tuning", "embeddings", "pii"]
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "Massimo Camplone" }]
+requires-python = ">=3.9"
+dependencies = ["jupyter_server>=2.0.1,<3", "numpy", "pyarrow>=14.0.1"]
+dynamic = ["version"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Framework :: Jupyter",
+  "Framework :: Jupyter :: JupyterLab",
+  "Framework :: Jupyter :: JupyterLab :: 4",
+  "Framework :: Jupyter :: JupyterLab :: Extensions",
+  "Framework :: Jupyter :: JupyterLab :: Extensions :: Prebuilt",
+  "Intended Audience :: Developers",
+  "Intended Audience :: Science/Research",
+  "Natural Language :: English",
+  "Natural Language :: Italian",
+  "Natural Language :: Russian",
+  "Natural Language :: Spanish",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+
+[project.urls]
+Homepage = "https://parquetedit.tangram.page"
+Source = "https://github.com/maxalone/Parquet-Edit"
+Issues = "https://github.com/maxalone/Parquet-Edit/issues"
+Changelog = "https://github.com/maxalone/Parquet-Edit/blob/main/jupyterlab/CHANGELOG.md"
+Privacy = "https://parquetedit.tangram.page/en/privacy.html"
+
+[tool.hatch.version]
+path = "parquet_edit_jupyterlab/_version.py"
+
+[tool.hatch.build]
+# copiati da build.py: non stanno nel repository
+artifacts = ["parquet_edit_jupyterlab/_version.py", "parquet_edit_jupyterlab/engine", "parquet_edit_jupyterlab/static", "out"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["parquet_edit_jupyterlab"]
+
+[tool.hatch.build.targets.wheel.shared-data]
+"out/labextension" = "share/jupyter/labextensions/parquet-edit-jupyterlab"
+"enable.json" = "etc/jupyter/jupyter_server_config.d/parquet_edit_jupyterlab.json"

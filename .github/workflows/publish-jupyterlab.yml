@@ -1,0 +1,100 @@
+# Estensione per JupyterLab. Le modifiche su main si provano soltanto. Con un tag jupyterlab-X.Y.Z il pacchetto provato va
+# su PyPI e poi in una release, ma solo dopo l'approvazione richiesta dall'ambiente "pypi".
+# Nessun token salvato: PyPI riconosce repository, nome di questo file e ambiente. Non rinominarli.
+name: publish-jupyterlab
+
+on:
+  workflow_dispatch:        # solo prove e pacchetto, non pubblica
+  push:
+    branches: [main]
+    paths: ["jupyterlab/**", "vscode/**", "pqedit/**", ".github/workflows/publish-jupyterlab.yml"]
+    tags: ["jupyterlab-*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-jupyterlab-${{ github.ref }}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Pacchetto
+        run: |
+          python -m pip install -q build twine
+          python jupyterlab/build.py
+          python -m build --wheel --outdir dist jupyterlab
+          python -m twine check --strict dist/*.whl
+      - name: Il tag, il changelog e il pacchetto hanno la stessa versione
+        run: |
+          version=$(python -c "import runpy; print(runpy.run_path('jupyterlab/parquet_edit_jupyterlab/_version.py')['__version__'])")
+          test -f "dist/parquet_edit_jupyterlab-$version-py3-none-any.whl"
+          awk -v v="## $version" '$0 == v {on = 1; next} /^## / {on = 0} on' jupyterlab/CHANGELOG.md > NOVITA.md
+          grep -q '[^[:space:]]' NOVITA.md || { echo "::error::CHANGELOG.md non ha la voce $version"; exit 1; }
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "jupyterlab-$version" ]; then
+            echo "::error::Il tag $GITHUB_REF_NAME non corrisponde alla versione $version"; exit 1
+          fi
+      - name: Installazione pulita e prove
+        run: |
+          python -m venv /tmp/lab
+          /tmp/lab/bin/pip install -q dist/*.whl "jupyterlab>=4,<5" pytest
+          /tmp/lab/bin/jupyter labextension list 2>&1 | tee /tmp/elenco
+          grep -q 'parquet-edit-jupyterlab.*enabled.*OK' /tmp/elenco
+          /tmp/lab/bin/jupyter server extension list 2>&1 | grep -q 'parquet_edit_jupyterlab.*OK'
+          /tmp/lab/bin/python -m pytest -q -p no:cacheprovider jupyterlab/tests/test_host.py
+      - name: Le immagini della pagina sono online
+        if: github.ref_type == 'tag'
+        run: |
+          grep -oE 'https://raw\.githubusercontent\.com/[^) ]+' jupyterlab/README.md | sort -u | while read -r url; do
+            curl -sSfIL --retry 3 -o /dev/null "$url" || { echo "::error::Manca $url"; exit 1; }
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: jupyterlab
+          path: |
+            dist/
+            NOVITA.md
+          if-no-files-found: error
+
+  pypi:
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/jupyterlab-')
+    runs-on: ubuntu-24.04
+    environment:
+      name: pypi
+      url: https://pypi.org/project/parquet-edit-jupyterlab/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: jupyterlab
+          path: out
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
+        with:
+          packages-dir: out/dist
+
+  release:
+    needs: pypi
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: jupyterlab
+          path: out
+      - name: Release su GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd out/dist && sha256sum -- *.whl > ../SHA256SUMS.txt)
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease \
+            --title "JupyterLab ${GITHUB_REF_NAME#jupyterlab-}" --notes-file out/NOVITA.md out/dist/*.whl out/SHA256SUMS.txt
