@@ -13,6 +13,8 @@ Finds and fixes problems in the conversations and embeddings of `.parquet` and `
 - **Embeddings:** different sizes, missing values, all-zero vectors.
 - **Duplicates** inside a file, and between two files such as training and test.
 
+The same checks also run [in the browser](https://parquetedit.tangram.page/en/browser.html), on [public Hugging Face datasets](https://huggingface.co/spaces/MaxAlone/parquet-edit) and in [JupyterLab](https://pypi.org/project/parquet-edit-jupyterlab/).
+
 Every issue comes with an explanation. Where there is only one solution, a button proposes it; nothing changes without your confirmation.
 
 ![A fix in progress: the wrong role has been replaced and OK confirms the change](https://raw.githubusercontent.com/maxalone/Parquet-Edit/main/docs/vscode/fix-en.png)
@@ -73,6 +75,8 @@ Trova e corregge i problemi di conversazioni ed embedding nei file `.parquet` e 
 - **Chiavi e dati personali:** possibili chiavi di accesso, email, telefoni, codici fiscali, IBAN, carte, nelle conversazioni e in tutte le altre colonne di testo.
 - **Embedding:** dimensioni diverse, valori mancanti, vettori a zero.
 - **Doppioni** dentro un file, e tra due file come addestramento e test.
+
+Gli stessi controlli girano anche [nel browser](https://parquetedit.tangram.page/browser.html), sui [dataset pubblici di Hugging Face](https://huggingface.co/spaces/MaxAlone/parquet-edit) e in [JupyterLab](https://pypi.org/project/parquet-edit-jupyterlab/).
 
 Ogni problema ha una spiegazione. Dove la soluzione è una sola, un pulsante la propone; niente cambia senza la tua conferma.
 

@@ -12,6 +12,10 @@ Sito: [parquetedit.tangram.page](https://parquetedit.tangram.page) · Autore: **
 
 Python 3.10+, PySide6 (Qt 6), PyArrow 24+. Pacchetti per Windows e Linux; dai sorgenti dovrebbe funzionare anche su macOS, dove non è stato provato.
 
+### Provare nel browser
+
+Senza installare niente, con file fino a 100 MB: [apri un file dal computer](https://parquetedit.tangram.page/browser.html), oppure [scrivi il nome di un dataset pubblico di Hugging Face](https://huggingface.co/spaces/MaxAlone/parquet-edit). Trova i problemi, li spiega e permette di correggerli e scaricare una copia. I controlli girano nel browser.
+
 ### Installare su Windows
 
 Si installa dal [Microsoft Store](https://apps.microsoft.com/detail/9N03N290FCQT). Windows 10 versione 2004 o successiva. Lo Store aggiorna l'app; *Aiuto → Verifica aggiornamenti…* apre la sua pagina degli aggiornamenti.
@@ -307,6 +311,10 @@ Desktop editor for Apache Parquet files. It opens and works like a spreadsheet, 
 Website: [parquetedit.tangram.page](https://parquetedit.tangram.page/en/) · Author: **Massimo Camplone** - [tangram.page](https://tangram.page) · License: [Apache 2.0](LICENSE)
 
 Python 3.10+, PySide6 (Qt 6), PyArrow 24+. Packages for Windows and Linux; from source it should also work on macOS, where it is untested.
+
+### Try it in the browser
+
+Nothing to install, with files up to 100 MB: [open a file from your computer](https://parquetedit.tangram.page/en/browser.html), or [type the name of a public Hugging Face dataset](https://huggingface.co/spaces/MaxAlone/parquet-edit). It finds the issues, explains them and lets you fix them and download a copy. The checks run in the browser.
 
 ### Install on Windows
 
